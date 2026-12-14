@@ -1,0 +1,13 @@
+build/
+dist/
+.venv/
+.ojc-usage/
+.vs/
+.vscode/
+*.user
+CMakeUserPresets.json
+__pycache__/
+*.pyc
+*.bkp
+.$*
+.env

@@ -1,0 +1,18 @@
+; Model Shots render settings. Invalid values fall back to the defaults.
+[render]
+; Output size in pixels (square), 256..4096
+resolution=1080
+; Background colour, #RRGGBB
+background=#F2F2F2
+; Material colour for STL files (they carry no colours of their own), #RRGGBB
+stl_color=#B8BCC2
+; Material metallic factor, 0..1
+stl_metallic=0
+; Material roughness, 0..1
+stl_roughness=0.6
+; Share of the frame filled by the largest view, 0.3..0.98
+frame_fill=0.9
+; Anti-aliasing: none, fxaa, ssaa or taa
+anti_aliasing=fxaa
+; Timeout for one view in seconds, 5..1800
+timeout_sec=120
