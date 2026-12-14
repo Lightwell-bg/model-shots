@@ -10,7 +10,11 @@ Git: repo `main`; public GitHub repo Lightwell-bg/model-shots (see Project rules
 - Release package `dist\ModelShots-1.0.0-win64.zip` (≈115 MB, F3D, licences, README.txt, vc_redist.x64.exe). `bin\package.ps1` bundles F3D by default and refuses while the app from dist runs.
 
 ## Not verified
-- Windows 10; a human pressing Ctrl+Shift+S and rotating with the mouse; clicking a thumbnail; clean machine without VC++ runtime; real FBX/STEP files; slicer 3MF files that use only `<basematerials>`; the GitHub Actions CI run (until the first push).
+- Windows 10; a human pressing Ctrl+Shift+S and rotating with the mouse; clicking a thumbnail; clean machine without VC++ runtime; real FBX/STEP files; slicer 3MF files that use only `<basematerials>`; the ZIP-failure cleanup path in package.ps1 (code-reviewed only).
+
+## Published
+- https://github.com/Lightwell-bg/model-shots (public, MIT); release v1.0.0 with ModelShots-1.0.0-win64.zip; CI run on d3d1cb1: success (warning: Node 20 actions deprecated → bump actions/checkout and msvc-dev-cmd later).
+- D:\ModelShotsDemo (screenshot demo files) left on disk — Jev asked for human review; the user can delete it.
 
 ## Next (if asked)
 1. Manual Win10 run of the release zip. 2. Code signing (the exe is unsigned → SmartScreen warning).
