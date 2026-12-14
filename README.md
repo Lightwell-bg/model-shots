@@ -11,7 +11,7 @@ Russian version: [README_RU.md](README_RU.md) | Developer quick start (Russian):
 
 ## Download & install
 
-Version 1.0.1 for Windows 10/11 (64-bit), no installer: download the ZIP, unpack it, run `ModelShots.exe`. The program has built-in offline help: "Справка" → "Справка" (F1).
+Version 1.0.1 for Windows 10/11 (64-bit), no installer: download the ZIP, unpack it, run `ModelShots.exe`. The program has built-in offline help: "Справка" → "Справка" (F1). Drag the divider between the left and right columns to resize them (the layout is remembered); hover or click a small "?" badge next to a title for a quick hint.
 
 1. Download the latest `ModelShots-<version>-win64.zip` (for example `ModelShots-1.0.1-win64.zip`) from the [latest release](https://github.com/Lightwell-bg/model-shots/releases/latest) ("Assets" list).
 2. Unpack it (right-click, "Extract All…") and start `ModelShots.exe`. F3D is already inside the package.
@@ -49,6 +49,7 @@ src/                                application code
   F3dLocator.*                      f3d.exe lookup and version check
   MainWindow.*, main.cpp            user interface
   HelpDialog.*                      built-in help window (page: res/help/help_ru.html)
+  HelpBadge.*                       small round "?" badge with an instant tooltip
   Theme.*                           light theme (Fusion style + one stylesheet)
 res/                                app icon, Windows version resource template, Qt resource
 tests/                              Qt tests, fake F3D, real F3D test

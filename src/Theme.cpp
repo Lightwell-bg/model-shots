@@ -61,7 +61,23 @@ QLineEdit, QComboBox {
     padding: 4px 8px; min-height: 22px;
 }
 QLineEdit:read-only { background: #F9FAFB; color: #344054; }
+QComboBox { padding-right: 28px; }
 QComboBox:disabled { background: #F2F4F7; color: #98A2B3; }
+QComboBox::drop-down {
+    subcontrol-origin: padding; subcontrol-position: center right;
+    width: 26px; border: none; background: transparent;
+    border-top-right-radius: 6px; border-bottom-right-radius: 6px;
+}
+QComboBox::down-arrow { image: url(:/icons/chevron-down.png); width: 10px; height: 6px; }
+QComboBox::down-arrow:disabled { image: none; }
+QSplitter#mainSplitter { background: transparent; }
+QSplitter#mainSplitter::handle { background: transparent; }
+QToolButton#helpBadge {
+    background: #E8EFFF; color: #2563EB; border: 1px solid #C7D7FE; border-radius: 9px;
+    font-size: 8pt; font-weight: 700; padding: 0px;
+}
+QToolButton#helpBadge:hover { background: #2563EB; color: #FFFFFF; border-color: #2563EB; }
+QToolButton#helpBadge:pressed { background: #1D4ED8; color: #FFFFFF; }
 QComboBox QAbstractItemView { background: #FFFFFF; selection-background-color: #DBE7FE; selection-color: #101828; }
 
 QProgressBar {
@@ -71,10 +87,11 @@ QProgressBar {
 QProgressBar::chunk { background: #2563EB; border-radius: 4px; }
 
 QLabel[thumb="true"] {
-    background: #F9FAFB; border: 1px solid #E2E5EA; border-radius: 10px; color: #98A2B3;
+    background: #F9FAFB; border: 1px solid #E2E5EA; border-radius: 10px; color: #B8C0CC;
+    font-size: 16pt;
 }
 QLabel[thumb="true"][state="ok"] { background: #FFFFFF; }
-QLabel[thumb="true"][state="error"] { background: #FEF3F2; border-color: #FDA29B; color: #B42318; }
+QLabel[thumb="true"][state="error"] { background: #FEF3F2; border-color: #FDA29B; color: #B42318; font-size: 9pt; }
 
 QToolButton#logToggle {
     border: none; background: transparent; color: #2563EB; font-weight: 600; padding: 4px 2px;
@@ -90,7 +107,10 @@ QMenu::item { padding: 6px 28px 6px 22px; border-radius: 6px; background: transp
 QMenu::item:selected { background: #DBE7FE; color: #101828; }
 QMenu::item:disabled { color: #98A2B3; background: transparent; }
 QMenu::separator { height: 1px; background: #E2E5EA; margin: 4px 8px; }
-QToolTip { background: #101828; color: #FFFFFF; border: none; padding: 4px 6px; }
+QToolTip {
+    background: #FFFFFF; color: #101828; border: 1px solid #B8C0CC;
+    padding: 6px 8px; font-size: 10pt;
+}
 )CSS";
 
 }  // namespace

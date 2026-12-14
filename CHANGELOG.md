@@ -7,6 +7,10 @@
 - New menu items "Сайт разработчика (centerAI.eu)" and "Проект на GitHub" (open the pages in the browser); "О программе" shows clickable links.
 - Installation guides and README tell to download the latest `ModelShots-<version>-win64.zip`.
 - Saved settings are kept: the registry path of the settings is unchanged.
+- The left and right columns are separated by a draggable divider (minimum widths keep nothing clipped); the divider position and the window geometry are remembered.
+- Fixed the left column: cards, drop zone, combo boxes and the "Открыть 3D-просмотр" button were cut off at the right edge by the scroll bar; combo-box arrows are redrawn cleanly.
+- Small "?" badges (`HelpBadge`) next to card titles and options show a short hint immediately on hover or click; tooltips have a light, readable style.
+- Result thumbnails: the empty tile shows only a dash (the caption stays below it), and the tiles are square and evenly spaced at any window size.
 
 ## 1.0.0 - 2026-12-14
 

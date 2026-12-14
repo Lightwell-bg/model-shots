@@ -2,5 +2,7 @@
     <qresource prefix="/">
         <file alias="app.png">app.png</file>
         <file alias="help/help_ru.html">help/help_ru.html</file>
+        <file alias="icons/chevron-down.png">icons/chevron-down.png</file>
+        <file alias="icons/chevron-down@2x.png">icons/chevron-down@2x.png</file>
     </qresource>
 </RCC>

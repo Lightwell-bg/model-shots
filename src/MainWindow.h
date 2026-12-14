@@ -27,6 +27,7 @@ class QProgressBar;
 class QPushButton;
 class QRadioButton;
 class QSettings;
+class QSplitter;
 class QTemporaryDir;
 class QToolButton;
 class QVBoxLayout;
@@ -87,6 +88,7 @@ protected:
     void dragLeaveEvent(QDragLeaveEvent* event) override;
     void dropEvent(QDropEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
+    void showEvent(QShowEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
@@ -98,8 +100,10 @@ private:
     };
 
     void buildUi();
+    // `help` (rich text) adds a "?" badge with that tooltip next to the title.
     QFrame* makeCard(QWidget* parent, const QString& number, const QString& title,
-                     QVBoxLayout** body);
+                     QVBoxLayout** body, const QString& help = QString());
+    void saveUiState();
     void setStatus(const QString& text);
     void setRunning(bool running);
     void updateControls();
@@ -171,6 +175,8 @@ private:
     QFileSystemWatcher m_watcher;
     QTimer m_stateTimer;
 
+    QSplitter* m_splitter = nullptr;
+    bool m_splitterRestored = false;
     QFrame* m_dropZone = nullptr;
     QLabel* m_modelLabel = nullptr;
     QLabel* m_modelInfoLabel = nullptr;

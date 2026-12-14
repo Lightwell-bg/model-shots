@@ -38,6 +38,8 @@ add_library(modelshots_core STATIC
     src/F3dLocator.h
     src/HelpDialog.cpp
     src/HelpDialog.h
+    src/HelpBadge.cpp
+    src/HelpBadge.h
     src/MainWindow.cpp
     src/MainWindow.h
     src/Theme.cpp

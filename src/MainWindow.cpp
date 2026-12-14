@@ -2,11 +2,14 @@
 
 #include "CameraState.h"
 #include "F3dLocator.h"
+#include "HelpBadge.h"
 #include "HelpDialog.h"
 #include "ModelFormats.h"
 
 #include <QAction>
 #include <QApplication>
+#include <QResizeEvent>
+#include <algorithm>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -29,6 +32,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QProgressBar>
@@ -38,6 +42,8 @@
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSizePolicy>
+#include <QSplitter>
+#include <QSplitterHandle>
 #include <QStandardPaths>
 #include <QStyle>
 #include <QTemporaryDir>
@@ -95,14 +101,103 @@ int viewIndex(View v) {
     return 0;
 }
 
-// Label that keeps a square shape (height follows width) for the result thumbnails.
-class SquareLabel : public QLabel {
+// Splitter handle drawn as a thin vertical line that turns into an accent bar on hover/drag.
+class LineHandle : public QSplitterHandle {
 public:
-    using QLabel::QLabel;
-    bool hasHeightForWidth() const override { return true; }
-    int heightForWidth(int w) const override { return w; }
-    QSize sizeHint() const override { return QSize(180, 180); }
-    QSize minimumSizeHint() const override { return QSize(140, 140); }
+    explicit LineHandle(QSplitter* parent) : QSplitterHandle(Qt::Horizontal, parent) {}
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter p(this);
+        const bool active = m_hover || m_pressed;
+        const int w = active ? 3 : 2;
+        const QColor c = active ? QColor(0x25, 0x63, 0xEB) : QColor(0xB8, 0xC0, 0xCC);
+        p.fillRect(QRect((width() - w) / 2, 6, w, height() - 12), c);
+    }
+    void enterEvent(QEnterEvent* e) override {
+        m_hover = true;
+        update();
+        QSplitterHandle::enterEvent(e);
+    }
+    void leaveEvent(QEvent* e) override {
+        m_hover = false;
+        update();
+        QSplitterHandle::leaveEvent(e);
+    }
+    void mousePressEvent(QMouseEvent* e) override {
+        m_pressed = true;
+        update();
+        QSplitterHandle::mousePressEvent(e);
+    }
+    void mouseReleaseEvent(QMouseEvent* e) override {
+        m_pressed = false;
+        update();
+        QSplitterHandle::mouseReleaseEvent(e);
+    }
+
+private:
+    bool m_hover = false;
+    bool m_pressed = false;
+};
+
+class LineSplitter : public QSplitter {
+public:
+    explicit LineSplitter(QWidget* parent) : QSplitter(Qt::Horizontal, parent) {}
+
+protected:
+    QSplitterHandle* createHandle() override { return new LineHandle(this); }
+};
+
+// Lays out the six result tiles (square) with their captions below. Tiles are as large as the
+// width and the height allow and the 3x2 block is centred, so there are no uneven gaps.
+class ThumbGrid : public QWidget {
+public:
+    explicit ThumbGrid(QWidget* parent) : QWidget(parent) {
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    }
+    void addTile(QLabel* tile, QLabel* caption) {
+        m_tiles << tile;
+        m_captions << caption;
+    }
+    QSize minimumSizeHint() const override {
+        return QSize(3 * kMinSide + 2 * kGap, 2 * (kMinSide + captionHeight() + kRowGap) - kRowGap);
+    }
+    QSize sizeHint() const override {
+        return QSize(3 * 180 + 2 * kGap, 2 * (180 + captionHeight() + kRowGap) - kRowGap);
+    }
+
+protected:
+    void resizeEvent(QResizeEvent* e) override {
+        QWidget::resizeEvent(e);
+        relayout();
+    }
+
+private:
+    static constexpr int kGap = 12;
+    static constexpr int kRowGap = 10;
+    static constexpr int kMinSide = 100;
+
+    int captionHeight() const { return m_captions.isEmpty() ? 18 : m_captions.first()->sizeHint().height(); }
+
+    void relayout() {
+        const int capH = captionHeight();
+        const int byWidth = (width() - 2 * kGap) / 3;
+        const int byHeight = (height() - kRowGap - 2 * capH) / 2;
+        const int side = std::max(kMinSide, std::min(byWidth, byHeight));
+        const int totalW = 3 * side + 2 * kGap;
+        const int x0 = std::max(0, (width() - totalW) / 2);
+        for (int i = 0; i < m_tiles.size(); ++i) {
+            const int col = i % 3;
+            const int row = i / 3;
+            const int x = x0 + col * (side + kGap);
+            const int y = row * (side + capH + kRowGap);
+            m_tiles[i]->setGeometry(x, y, side, side);
+            m_captions[i]->setGeometry(x, y + side + 2, side, capH);
+        }
+    }
+
+    QList<QLabel*> m_tiles;
+    QList<QLabel*> m_captions;
 };
 
 bool braceFree(const QString& p) { return !p.contains(u'{') && !p.contains(u'}'); }
@@ -110,6 +205,22 @@ bool braceFree(const QString& p) { return !p.contains(u'{') && !p.contains(u'}')
 // Links opened in the default browser by the "Справка" menu and shown in "О программе".
 const QString kDeveloperUrl = QStringLiteral("https://centerai.eu");
 const QString kGithubUrl = QStringLiteral("https://github.com/Lightwell-bg/model-shots");
+
+constexpr int kSplitterHandleWidth = 8;
+constexpr int kLeftMinWidth = 380;
+constexpr int kRightMinWidth = 420;
+constexpr int kDefaultLeftWidth = 452;
+
+// A radio button / checkbox with a "?" badge on the same row, indented like the other options.
+QHBoxLayout* rowWithBadge(QWidget* control, const QString& help, QWidget* parent, int leftIndent = 0) {
+    auto* row = new QHBoxLayout;
+    row->setContentsMargins(leftIndent, 0, 0, 0);
+    row->setSpacing(6);
+    row->addWidget(control);
+    row->addWidget(new HelpBadge(help, parent));
+    row->addStretch(1);
+    return row;
+}
 
 const QString kNeedFrameText =
     QStringLiteral("Сначала поверните модель в окне F3D и нажмите Ctrl+Shift+S");
@@ -124,6 +235,10 @@ MainWindow::MainWindow(QSettings* settings, const RenderSettings& rs, QWidget* p
     setMinimumSize(980, 700);
     initStateDir();
     buildUi();
+    if (m_settings) {
+        const QByteArray geometry = m_settings->value(QStringLiteral("ui/geometry")).toByteArray();
+        if (!geometry.isEmpty()) restoreGeometry(geometry);
+    }
 
     m_confirmer = [this](const QStringList& existing) {
         QStringList shown;
@@ -231,7 +346,7 @@ void MainWindow::onStateFsChange() {
 }
 
 QFrame* MainWindow::makeCard(QWidget* parent, const QString& number, const QString& title,
-                             QVBoxLayout** body) {
+                             QVBoxLayout** body, const QString& help) {
     auto* card = new QFrame(parent);
     card->setObjectName(QStringLiteral("card"));
     auto* outer = new QVBoxLayout(card);
@@ -250,12 +365,13 @@ QFrame* MainWindow::makeCard(QWidget* parent, const QString& number, const QStri
     auto* t = new QLabel(title, card);
     t->setObjectName(QStringLiteral("cardTitle"));
     head->addWidget(t);
+    if (!help.isEmpty()) head->addWidget(new HelpBadge(help, card));
     head->addStretch(1);
     outer->addLayout(head);
 
     auto* b = new QVBoxLayout;
     b->setSpacing(8);
-    outer->addLayout(b);
+    outer->addLayout(b, 1);
     *body = b;
     return card;
 }
@@ -267,29 +383,39 @@ void MainWindow::buildUi() {
     root->setContentsMargins(16, 16, 16, 12);
     root->setSpacing(12);
 
-    auto* columns = new QHBoxLayout;
-    columns->setSpacing(16);
-    root->addLayout(columns, 1);
+    m_splitter = new LineSplitter(central);
+    m_splitter->setObjectName(QStringLiteral("mainSplitter"));
+    m_splitter->setChildrenCollapsible(false);
+    m_splitter->setHandleWidth(kSplitterHandleWidth);
+    root->addWidget(m_splitter, 1);
 
     // ---- Left column: four cards in a scroll area ----
-    auto* scroll = new QScrollArea(central);
+    // The scroll bar sits beside the content (the viewport excludes it); every label in the
+    // cards wraps, so the content never needs more width than the viewport offers.
+    auto* scroll = new QScrollArea(m_splitter);
     scroll->setObjectName(QStringLiteral("leftScroll"));
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setFixedWidth(452);
+    scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    scroll->setMinimumWidth(kLeftMinWidth);
     scroll->viewport()->setAutoFillBackground(false);
     auto* inner = new QWidget;
     inner->setObjectName(QStringLiteral("leftInner"));
+    inner->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     scroll->setWidget(inner);
     auto* left = new QVBoxLayout(inner);
-    left->setContentsMargins(0, 0, 8, 0);
+    left->setContentsMargins(0, 0, 10, 0);  // gap between the cards and the scroll bar
     left->setSpacing(12);
 
     QVBoxLayout* body = nullptr;
 
     // 1. Model
-    left->addWidget(makeCard(inner, QStringLiteral("1"), QStringLiteral("Модель"), &body));
+    left->addWidget(makeCard(
+        inner, QStringLiteral("1"), QStringLiteral("Модель"), &body,
+        QStringLiteral("Перетащите файл 3D-модели в окно или нажмите «Открыть модель…». "
+                       "Подходят STL, OBJ, PLY, GLB/GLTF, 3MF, FBX, DAE, USD/USDZ и STEP. "
+                       "Цвета и материалы берутся из файла; STL без цвета рисуется нейтральным серым.")));
     m_dropZone = new QFrame(inner);
     m_dropZone->setObjectName(QStringLiteral("dropZone"));
     m_dropZone->setMinimumHeight(110);
@@ -297,6 +423,7 @@ void MainWindow::buildUi() {
     zoneLayout->setAlignment(Qt::AlignCenter);
     zoneLayout->setSpacing(4);
     auto* zoneText = new QLabel(QStringLiteral("Перетащите 3D-модель сюда (STL, OBJ, PLY, GLB, 3MF, USDZ, STEP…)"), m_dropZone);
+    zoneText->setWordWrap(true);
     zoneText->setAlignment(Qt::AlignCenter);
     auto* zoneOr = new QLabel(QStringLiteral("или"), m_dropZone);
     zoneOr->setAlignment(Qt::AlignCenter);
@@ -334,18 +461,36 @@ void MainWindow::buildUi() {
     m_siblingLabel->setWordWrap(true);
     m_siblingButton = new QPushButton(m_siblingBox);
     m_siblingButton->setObjectName(QStringLiteral("siblingOpenButton"));
-    siblingLayout->addWidget(m_siblingLabel);
+    auto* siblingRow = new QHBoxLayout;
+    siblingRow->setSpacing(6);
+    siblingRow->addWidget(m_siblingLabel, 1);
+    siblingRow->addWidget(new HelpBadge(
+                              QStringLiteral("Файлы OBJ и STL не хранят цвета. Если рядом лежит файл с тем же именем "
+                                             "в формате с цветом (USDZ, 3MF, GLB…), программа предлагает открыть его "
+                                             "одной кнопкой — на кадрах будут настоящие цвета."),
+                              m_siblingBox),
+                          0, Qt::AlignTop);
+    siblingLayout->addLayout(siblingRow);
     siblingLayout->addWidget(m_siblingButton, 0, Qt::AlignLeft);
     m_siblingBox->setVisible(false);
     body->addWidget(m_siblingBox);
 
     // 2. Front view
-    QFrame* card2 = makeCard(inner, QStringLiteral("2"), QStringLiteral("Ракурс"), &body);
+    QFrame* card2 = makeCard(
+        inner, QStringLiteral("2"), QStringLiteral("Ракурс"), &body,
+        QStringLiteral("Ракурс — это то, какой стороной модель повёрнута к вам на первом кадре («спереди»). "
+                       "От него считаются остальные виды: сбоку, сзади, сверху, снизу и под углом. "
+                       "Задать его можно двумя способами: по осям или поворотом модели в 3D-просмотре."));
     left->addWidget(card2);
     m_axisRadio = new QRadioButton(QStringLiteral("По осям"), card2);
     m_axisRadio->setObjectName(QStringLiteral("axisModeRadio"));
     m_axisRadio->setChecked(true);
-    body->addWidget(m_axisRadio);
+    body->addLayout(rowWithBadge(
+        m_axisRadio,
+        QStringLiteral("Выберите, какая ось модели смотрит вверх («Верх модели»: +Z для CAD и Fusion, +Y для "
+                       "большинства игровых и 3D-моделей) и в какую сторону смотрит перед. Перед всегда "
+                       "перпендикулярен верху, поэтому в списке «Фронт смотрит в» нет осей, совпадающих с верхом."),
+        card2));
     auto* form = new QFormLayout;
     form->setContentsMargins(24, 0, 0, 0);
     m_upCombo = new QComboBox(card2);
@@ -359,7 +504,12 @@ void MainWindow::buildUi() {
 
     m_previewRadio = new QRadioButton(QStringLiteral("Как в 3D-просмотре"), card2);
     m_previewRadio->setObjectName(QStringLiteral("previewModeRadio"));
-    body->addWidget(m_previewRadio);
+    body->addLayout(rowWithBadge(
+        m_previewRadio,
+        QStringLiteral("Нажмите «Открыть 3D-просмотр» (откроется окно F3D), поверните модель мышью так, как она "
+                       "должна выглядеть спереди, и нажмите Ctrl+Shift+S. Ракурс подхватится сам. "
+                       "Он относится только к текущей модели: после открытия другой модели ракурс нужно задать заново."),
+        card2));
     auto* hint = new QLabel(QStringLiteral("1. Нажмите «Открыть 3D-просмотр» и поверните модель так, как она "
                                            "должна выглядеть спереди.\n2. В окне F3D нажмите Ctrl+Shift+S."),
                             card2);
@@ -376,17 +526,23 @@ void MainWindow::buildUi() {
     m_snapCheck = new QCheckBox(QStringLiteral("Выровнять по ближайшей оси"), card2);
     m_snapCheck->setObjectName(QStringLiteral("snapCheck"));
     m_snapCheck->setChecked(m_settings ? m_settings->value(QStringLiteral("preview/snap"), true).toBool() : true);
-    auto* snapRow = new QHBoxLayout;
-    snapRow->setContentsMargins(24, 0, 0, 0);
-    snapRow->addWidget(m_snapCheck);
-    body->addLayout(snapRow);
+    body->addLayout(rowWithBadge(
+        m_snapCheck,
+        QStringLiteral("Если включено, повёрнутый вами ракурс «подтягивается» к ближайшей оси модели, "
+                       "поэтому кадры получаются ровными. Выключите, чтобы взять ракурс ровно таким, как в окне просмотра."),
+        card2, 24));
     m_viewButton = new QPushButton(QStringLiteral("Открыть 3D-просмотр"), card2);
     m_viewButton->setObjectName(QStringLiteral("viewButton"));
     body->addWidget(m_viewButton);
     setFrameStatus(QStringLiteral("Ракурс ещё не получен"), "muted");
 
     // 3. Views
-    QFrame* card3 = makeCard(inner, QStringLiteral("3"), QStringLiteral("Виды"), &body);
+    QFrame* card3 = makeCard(
+        inner, QStringLiteral("3"), QStringLiteral("Виды"), &body,
+        QStringLiteral("Можно сохранить до шести видов: спереди, сбоку, сзади, сверху, снизу и под углом. "
+                       "Масштаб у всех кадров одинаковый, поэтому модель на них одного размера. "
+                       "Вид «Сверху» показывает заднюю сторону модели в верхней части кадра, "
+                       "а «Снизу» — переднюю сторону в верхней части кадра."));
     left->addWidget(card3);
     auto* checkGrid = new QGridLayout;
     checkGrid->setHorizontalSpacing(12);
@@ -412,40 +568,44 @@ void MainWindow::buildUi() {
     body->addWidget(m_viewCountLabel);
 
     left->addStretch(1);
-    columns->addWidget(scroll);
 
     // ---- Right column: results, then the save card (kept visible without scrolling) ----
-    auto* right = new QVBoxLayout;
+    auto* rightPane = new QWidget(m_splitter);
+    rightPane->setObjectName(QStringLiteral("rightPane"));
+    rightPane->setMinimumWidth(kRightMinWidth);
+    auto* right = new QVBoxLayout(rightPane);
+    right->setContentsMargins(0, 0, 0, 0);
     right->setSpacing(10);
-    QFrame* results = makeCard(central, QString(), QStringLiteral("Результат"), &body);
-    right->addWidget(results);
-    auto* thumbGrid = new QGridLayout;
-    thumbGrid->setHorizontalSpacing(12);
-    thumbGrid->setVerticalSpacing(4);
+    QFrame* results = makeCard(
+        rightPane, QString(), QStringLiteral("Результат"), &body,
+        QStringLiteral("Здесь появятся готовые кадры после нажатия «Сохранить рендеры». "
+                       "Нажмите на кадр, чтобы открыть PNG-файл в программе просмотра картинок."));
+    right->addWidget(results, 1);
+    auto* thumbGrid = new ThumbGrid(results);
+    thumbGrid->setObjectName(QStringLiteral("thumbGrid"));
     for (size_t i = 0; i < kAllViews.size(); ++i) {
-        auto* lab = new SquareLabel(results);
+        auto* lab = new QLabel(thumbGrid);
         lab->setObjectName(QStringLiteral("thumb_") + viewName(kAllViews[i]));
         lab->setProperty("thumb", true);
         lab->setAlignment(Qt::AlignCenter);
         lab->setWordWrap(true);
-        lab->setMinimumSize(120, 120);
-        lab->setMaximumSize(180, 180);
-        QSizePolicy sp(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        sp.setHeightForWidth(true);
-        lab->setSizePolicy(sp);
-        lab->installEventFilter(this);
+        lab->installEventFilter(this);  // re-scales the picture when the tile is resized
         m_thumbs[i].label = lab;
-        auto* cap = new QLabel(viewTitle(kAllViews[i]), results);
+        auto* cap = new QLabel(viewTitle(kAllViews[i]), thumbGrid);
+        cap->setObjectName(QStringLiteral("thumbCaption_") + viewName(kAllViews[i]));
         cap->setAlignment(Qt::AlignCenter);
         cap->setProperty("muted", true);
-        const int row = (int(i) / 3) * 2;
-        thumbGrid->addWidget(lab, row, int(i) % 3, Qt::AlignHCenter | Qt::AlignTop);
-        thumbGrid->addWidget(cap, row + 1, int(i) % 3);
+        thumbGrid->addTile(lab, cap);
     }
-    body->addLayout(thumbGrid);
+    body->addWidget(thumbGrid, 1);
 
     // 4. Save
-    QFrame* card4 = makeCard(central, QStringLiteral("4"), QStringLiteral("Сохранение"), &body);
+    QFrame* card4 = makeCard(
+        rightPane, QStringLiteral("4"), QStringLiteral("Сохранение"), &body,
+        QStringLiteral("Кадры сохраняются в выбранную папку как «&lt;модель&gt;_&lt;вид&gt;.png», например "
+                       "«Корпус_front.png» (вид — front, side, back, top, bottom, angle). "
+                       "Если такие файлы уже есть, программа сначала спросит, "
+                       "можно ли их перезаписать. Если рендер не удался, старый файл остаётся нетронутым."));
     right->addWidget(card4);
     auto* outRow = new QHBoxLayout;
     m_outputDirEdit = new QLineEdit(card4);
@@ -473,20 +633,26 @@ void MainWindow::buildUi() {
     m_cancelButton = new QPushButton(QStringLiteral("Отменить"), card4);
     m_cancelButton->setObjectName(QStringLiteral("cancelButton"));
     body->addWidget(m_cancelButton);
-    right->addStretch(1);
-    m_logToggle = new QToolButton(central);
+    m_logToggle = new QToolButton(rightPane);
     m_logToggle->setObjectName(QStringLiteral("logToggle"));
     m_logToggle->setCheckable(true);
     m_logToggle->setText(QStringLiteral("▸ Журнал"));
     m_logToggle->setToolButtonStyle(Qt::ToolButtonTextOnly);
     right->addWidget(m_logToggle, 0, Qt::AlignLeft);
-    m_logView = new QPlainTextEdit(central);
+    m_logView = new QPlainTextEdit(rightPane);
     m_logView->setObjectName(QStringLiteral("logView"));
     m_logView->setReadOnly(true);
     m_logView->setMaximumHeight(220);
     m_logView->setVisible(false);
     right->addWidget(m_logView);
-    columns->addLayout(right, 1);
+
+    m_splitter->addWidget(scroll);
+    m_splitter->addWidget(rightPane);
+    m_splitter->setStretchFactor(0, 0);
+    m_splitter->setStretchFactor(1, 1);
+    m_splitter->setSizes({kDefaultLeftWidth, 1000});
+    // The splitter state (not only the sizes) is kept: it is restored in the constructor.
+    connect(m_splitter, &QSplitter::splitterMoved, this, [this]() { saveUiState(); });
 
     // ---- Footer: F3D ----
     auto* footer = new QHBoxLayout;
@@ -499,6 +665,11 @@ void MainWindow::buildUi() {
     m_f3dPathEdit->setReadOnly(true);
     m_f3dBrowseButton = new QPushButton(QStringLiteral("Указать f3d.exe…"), central);
     m_f3dBrowseButton->setObjectName(QStringLiteral("f3dBrowseButton"));
+    footer->addWidget(new HelpBadge(
+        QStringLiteral("F3D — отдельная бесплатная программа, которая рисует кадры и показывает 3D-просмотр. "
+                       "Она уже входит в комплект Model Shots. Если F3D не найден или у вас своя копия, "
+                       "нажмите «Указать f3d.exe…» и выберите файл f3d.exe."),
+        central));
     footer->addWidget(m_f3dVersionLabel);
     footer->addWidget(m_f3dPathEdit, 1);
     footer->addWidget(m_f3dBrowseButton);
@@ -747,6 +918,7 @@ void MainWindow::resetSettings() {
                                             ? QStringLiteral("stl")
                                             : QFileInfo(m_modelPath).suffix().toLower()));
     setF3dPath(locateF3d(QString(), QCoreApplication::applicationDirPath()));
+    m_splitter->setSizes({kDefaultLeftWidth, 1000});
     // ... then wipe the stored values so that nothing of the old configuration survives.
     if (m_settings) {
         m_settings->clear();
@@ -1246,7 +1418,8 @@ void MainWindow::setThumbPlaceholder(int index, const QString& text, const char*
 
 void MainWindow::resetThumbs() {
     for (size_t i = 0; i < kAllViews.size(); ++i)
-        setThumbPlaceholder(int(i), viewTitle(kAllViews[i]), "empty", QString());
+        // The caption below the tile already names the view: the empty tile shows only a dash.
+        setThumbPlaceholder(int(i), QStringLiteral("—"), "empty", QString());
 }
 
 void MainWindow::showThumbResult(int index, const ViewResult& r) {
@@ -1286,7 +1459,10 @@ void MainWindow::resizeEvent(QResizeEvent* event) {
 }
 
 bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
-    if (event->type() == QEvent::MouseButtonRelease) {
+    if (event->type() == QEvent::Resize) {
+        for (int i = 0; i < int(m_thumbs.size()); ++i)
+            if (watched == m_thumbs[size_t(i)].label) refreshThumb(i);
+    } else if (event->type() == QEvent::MouseButtonRelease) {
         for (const Thumb& t : m_thumbs) {
             if (watched == t.label && !t.path.isEmpty()) {
                 QDesktopServices::openUrl(QUrl::fromLocalFile(t.path));
@@ -1297,7 +1473,28 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event) {
     return QMainWindow::eventFilter(watched, event);
 }
 
+void MainWindow::showEvent(QShowEvent* event) {
+    QMainWindow::showEvent(event);
+    // The splitter state is applied once the window has its real size: restoring earlier would
+    // scale the saved column widths to the not yet laid out splitter.
+    if (m_splitterRestored) return;
+    m_splitterRestored = true;
+    if (!m_settings) return;
+    const QByteArray state = m_settings->value(QStringLiteral("ui/splitter")).toByteArray();
+    if (state.isEmpty()) return;
+    QTimer::singleShot(0, this, [this, state]() { m_splitter->restoreState(state); });
+}
+
+void MainWindow::saveUiState() {
+    if (!m_settings) return;
+    m_settings->setValue(QStringLiteral("ui/splitter"), m_splitter->saveState());
+}
+
 void MainWindow::closeEvent(QCloseEvent* event) {
+    if (m_settings) {
+        m_settings->setValue(QStringLiteral("ui/geometry"), saveGeometry());
+        saveUiState();
+    }
     if (m_job) m_job->cancel();
     event->accept();
 }

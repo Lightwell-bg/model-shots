@@ -1,4 +1,5 @@
 #include "AppConfig.h"
+#include "HelpBadge.h"
 #include "MainWindow.h"
 #include "Theme.h"
 #include "testmodels.h"
@@ -10,6 +11,8 @@
 #include <QDesktopServices>
 #include <QDialog>
 #include <QDragEnterEvent>
+#include <QGuiApplication>
+#include <QScreen>
 #include <QDropEvent>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -31,8 +34,10 @@
 #include <QScrollBar>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QSplitter>
 #include <QTemporaryDir>
 #include <QTextBrowser>
+#include <QToolTip>
 #include <QUrl>
 #include <QtTest>
 
@@ -1066,6 +1071,43 @@ private slots:
         QVERIFY(h.drop({copy}));
         QVERIFY(h.clickSaveAndWait(240000));
         h.child<QScrollArea>("leftScroll")->verticalScrollBar()->setValue(0);
+
+        // Layout checks by eye: a narrow window (left scroll bar visible), a wide one, a tooltip.
+        h.window.resize(1000, 800);
+        QTest::qWait(500);
+        QVERIFY(h.window.grab().save(dir + QStringLiteral("/ui_narrow.png")));
+        h.window.resize(1700, 950);
+        QTest::qWait(500);
+        QVERIFY(h.window.grab().save(dir + QStringLiteral("/ui_wide.png")));
+        h.window.resize(1100, 760);
+        h.window.move(40, 40);
+        QTest::qWait(500);
+        {
+            const auto badges = h.window.findChildren<HelpBadge*>();
+            HelpBadge* badge = nullptr;
+            for (HelpBadge* b : badges)
+                if (b->isVisible() && b->toolTip().contains(QStringLiteral("Ракурс — это"))) badge = b;
+            QVERIFY(badge);
+            QEnterEvent enter(QPointF(4, 4), QPointF(4, 4), QPointF(4, 4));
+            QApplication::sendEvent(badge, &enter);
+            QTest::qWait(400);
+            // Grab the window and the tooltip popup separately (never the desktop: other
+            // windows may lie on top), as done for the menu below.
+            QWidget* tip = nullptr;
+            for (QWidget* w : QApplication::topLevelWidgets())
+                if (w->isVisible() && QByteArray(w->metaObject()->className()) == "QTipLabel") tip = w;
+            QVERIFY(tip);
+            QPixmap shot = h.window.grab();
+            {
+                QPainter p(&shot);
+                p.drawPixmap(h.window.mapFromGlobal(tip->pos()), tip->grab());
+            }
+            QVERIFY(shot.save(dir + QStringLiteral("/ui_tip.png")));
+            QEvent leave(QEvent::Leave);
+            QApplication::sendEvent(badge, &leave);
+            QToolTip::hideText();
+        }
+        h.window.resize(1100, 760);
         QTest::qWait(500);
         QVERIFY(h.window.grab().save(dir + QStringLiteral("/main.png")));
 
@@ -1171,6 +1213,105 @@ private slots:
         QVERIFY(!h.window.isRendering());
         QCOMPARE(h.reports, 0);
         QVERIFY(!h.child<QLabel>("statusLabel")->text().isEmpty());
+    }
+
+    void splitterExistsAndRestoresSizes() {
+        Harness h;
+        auto* sp = h.child<QSplitter>("mainSplitter");
+        QVERIFY(sp);
+        QCOMPARE(sp->count(), 2);
+        QVERIFY(!sp->childrenCollapsible());
+        QVERIFY(sp->widget(0)->minimumWidth() >= 380);
+        QVERIFY(sp->widget(1)->minimumWidth() >= 420);
+        sp->setSizes({560, 500});
+        QTest::qWait(50);
+        h.window.close();  // the state is written on close
+        QVERIFY(h.settings.contains("ui/splitter"));
+        QVERIFY(h.settings.contains("ui/geometry"));
+
+        MainWindow second(&h.settings, RenderSettings());
+        second.resize(h.window.size());  // the offscreen screen is small: geometry restore may clamp
+        second.show();
+        QTest::qWait(100);
+        auto* sp2 = second.findChild<QSplitter*>(QStringLiteral("mainSplitter"));
+        QVERIFY(sp2);
+        QVERIFY2(qAbs(sp2->sizes().at(0) - 560) <= 4,
+                 qPrintable(QStringLiteral("sizes=%1,%2 splitter=%3 window=%4 first=%5")
+                                .arg(sp2->sizes().at(0)).arg(sp2->sizes().at(1)).arg(sp2->width())
+                                .arg(second.width()).arg(sp->width())));
+    }
+
+    void helpBadgesExistAndShowTooltipImmediately() {
+        Harness h;
+        const auto badges = h.window.findChildren<HelpBadge*>();
+        QVERIFY2(badges.size() >= 10, qPrintable(QString::number(badges.size())));
+        for (HelpBadge* b : badges) QVERIFY(!b->toolTip().isEmpty());
+        // Hover: the tooltip appears at once (no ~700 ms wait).
+        HelpBadge* badge = badges.first();
+        QVERIFY(badge->isVisible());
+        QToolTip::hideText();
+        QEnterEvent enter(QPointF(4, 4), QPointF(4, 4), QPointF(4, 4));
+        QApplication::sendEvent(badge, &enter);
+        QVERIFY(QToolTip::isVisible());
+        QCOMPARE(QToolTip::text(), badge->wrappedTip());
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(badge, &leave);
+        QTest::qWait(500);  // Qt hides a tooltip through a 300 ms timer
+        QVERIFY(!QToolTip::isVisible());
+        // Click shows it as well.
+        badge->click();
+        QVERIFY(QToolTip::isVisible());
+        QToolTip::hideText();
+    }
+
+    void thumbPlaceholderDoesNotRepeatCaption() {
+        Harness h;
+        auto* grid = h.child<QWidget>("thumbGrid");
+        QVERIFY(grid);
+        for (View v : kAllViews) {
+            const QString title = viewTitle(v);
+            QCOMPARE(h.child<QLabel>((QByteArray("thumb_") + viewName(v).toLatin1()).constData())->text() == title, false);
+            int same = 0;
+            for (QLabel* l : grid->findChildren<QLabel*>())
+                if (l->text() == title) ++same;
+            QCOMPARE(same, 1);  // only the caption below the tile
+        }
+    }
+
+    void thumbTilesAreSquareAndEvenlySpaced() {
+        Harness h;
+        h.window.resize(1400, 800);
+        QTest::qWait(100);
+        QList<QLabel*> tiles;
+        for (View v : kAllViews) tiles << h.child<QLabel>((QByteArray("thumb_") + viewName(v).toLatin1()).constData());
+        for (QLabel* t : tiles) QCOMPARE(t->width(), t->height());
+        QCOMPARE(tiles[1]->x() - tiles[0]->x(), tiles[2]->x() - tiles[1]->x());
+        QVERIFY(tiles[0]->width() >= 100);
+    }
+
+    void leftColumnNeverUnderScrollbar() {
+        for (int width : {1000, 1700}) {
+            Harness h;
+            QVERIFY(h.drop({h.makeStl()}));
+            h.window.resize(width, width == 1000 ? 720 : 900);
+            QTest::qWait(150);
+            auto* scroll = h.child<QScrollArea>("leftScroll");
+            QVERIFY(scroll);
+            const bool bar = scroll->verticalScrollBar()->isVisible();
+            if (width == 1000) QVERIFY2(bar, "the scroll bar must be visible in the narrow window");
+            QWidget* viewport = scroll->viewport();
+            QVERIFY(scroll->widget()->width() <= viewport->width());
+            QVERIFY(scroll->horizontalScrollBar()->maximum() == 0);
+            QList<QWidget*> wide{h.child<QComboBox>("upCombo"), h.child<QComboBox>("frontCombo"),
+                                 h.child<QPushButton>("viewButton"), h.child<QFrame>("dropZone")};
+            for (QWidget* w : wide) {
+                QVERIFY(w);
+                const int right = w->mapTo(viewport, QPoint(w->width(), 0)).x();
+                QVERIFY2(right <= viewport->width(),
+                         qPrintable(w->objectName() + QStringLiteral(" right=%1 viewport=%2 width=%3")
+                                        .arg(right).arg(viewport->width()).arg(width)));
+            }
+        }
     }
 
     void settingsPersistPaths() {
