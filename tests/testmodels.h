@@ -409,18 +409,29 @@ inline void putLe(QByteArray& b, uint32_t v, int bytes) {
     for (int i = 0; i < bytes; ++i) b.append(char((v >> (8 * i)) & 0xFF));
 }
 
-// Minimal ZIP archive with stored (uncompressed) entries.
-inline QByteArray zipStored(const std::vector<std::pair<QByteArray, QByteArray>>& files) {
+// Minimal ZIP archive with stored (uncompressed) entries. With `align64` the local header of
+// every entry gets an extra field so that the entry data starts at a 64-byte boundary (USDZ).
+inline QByteArray zipStored(const std::vector<std::pair<QByteArray, QByteArray>>& files,
+                            bool align64 = false) {
     QByteArray out, central;
     for (const auto& f : files) {
         const uint32_t offset = uint32_t(out.size());
         const uint32_t crc = crc32Of(f.second);
+        int pad = 0;
+        if (align64) {
+            pad = int((64 - (out.size() + 30 + f.first.size()) % 64) % 64);
+            if (pad > 0 && pad < 4) pad += 64;  // an extra field needs a 4-byte header
+        }
         putLe(out, 0x04034b50, 4); putLe(out, 20, 2); putLe(out, 0, 2); putLe(out, 0, 2);
         putLe(out, 0, 2); putLe(out, 0x21, 2);  // time 00:00, date 1980-01-01
         putLe(out, crc, 4); putLe(out, uint32_t(f.second.size()), 4);
         putLe(out, uint32_t(f.second.size()), 4); putLe(out, uint32_t(f.first.size()), 2);
-        putLe(out, 0, 2);
+        putLe(out, uint32_t(pad), 2);
         out += f.first;
+        if (pad > 0) {
+            putLe(out, 0x1986, 2); putLe(out, uint32_t(pad - 4), 2);
+            out += QByteArray(pad - 4, '\0');
+        }
         out += f.second;
         putLe(central, 0x02014b50, 4); putLe(central, 20, 2); putLe(central, 20, 2);
         putLe(central, 0, 2); putLe(central, 0, 2); putLe(central, 0, 2); putLe(central, 0x21, 2);
@@ -488,6 +499,45 @@ inline bool write3mf(const QString& path) {
     return writeBytes(path, zipStored({{"[Content_Types].xml", types},
                                        {"_rels/.rels", rels},
                                        {"3D/3dmodel.model", model}}));
+}
+
+// USD ASCII (Y up, metersPerUnit 1): one UsdGeomMesh per box with constant primvars:displayColor.
+// Must match usda_text() in tools/make_test_models.py.
+inline QByteArray usdaBytes() {
+    QByteArray o = "#usda 1.0\n(\n    defaultPrim = \"Root\"\n    metersPerUnit = 1\n"
+                   "    upAxis = \"Y\"\n)\n\ndef Xform \"Root\"\n{\n";
+    for (const ColoredBox& b : coloredBoxes()) {
+        std::vector<P3> verts;
+        std::vector<std::array<int, 3>> tris;
+        indexedBox(b, true, verts, tris);
+        QByteArray pts, idx, counts;
+        for (const P3& p : verts)
+            pts += QByteArray(pts.isEmpty() ? "" : ", ") + "(" + num9(p[0]) + ", " + num9(p[1]) + ", " +
+                   num9(p[2]) + ")";
+        for (const auto& t : tris) {
+            const QByteArray sep = idx.isEmpty() ? "" : ", ";
+            idx += sep + QByteArray::number(t[0]) + ", " + QByteArray::number(t[1]) + ", " +
+                   QByteArray::number(t[2]);
+            counts += sep + "3";
+        }
+        o += "    def Mesh \"" + QByteArray(b.name) + "\"\n    {\n"
+             "        int[] faceVertexCounts = [" + counts + "]\n"
+             "        int[] faceVertexIndices = [" + idx + "]\n"
+             "        point3f[] points = [" + pts + "]\n"
+             "        uniform token subdivisionScheme = \"none\"\n"
+             "        uniform bool doubleSided = true\n"
+             "        color3f[] primvars:displayColor = [(" + num9(b.color.r / 255.0) + ", " +
+             num9(b.color.g / 255.0) + ", " + num9(b.color.b / 255.0) + ")] (\n"
+             "            interpolation = \"constant\"\n        )\n    }\n";
+    }
+    return o + "}\n";
+}
+
+inline bool writeUsda(const QString& path) { return writeBytes(path, usdaBytes()); }
+
+// USDZ: stored ZIP with the .usda as its first, 64-byte aligned entry.
+inline bool writeUsdz(const QString& path) {
+    return writeBytes(path, zipStored({{"asym_colors.usda", usdaBytes()}}, true));
 }
 
 inline bool writeBrokenStl(const QString& path) {

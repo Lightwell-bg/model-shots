@@ -1,9 +1,15 @@
 cmake_minimum_required(VERSION 3.21)
-project(ModelShots VERSION 0.1.0 LANGUAGES CXX)
+project(ModelShots VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Qt location: the preset only knows the author's default; QT_ROOT_DIR (set by CI and
+# jurplel/install-qt-action, or by the user) takes priority when defined.
+if(DEFINED ENV{QT_ROOT_DIR})
+    list(PREPEND CMAKE_PREFIX_PATH "$ENV{QT_ROOT_DIR}")
+endif()
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Concurrent Test)
 qt_standard_project_setup()
@@ -35,8 +41,18 @@ add_library(modelshots_core STATIC
 target_include_directories(modelshots_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(modelshots_core PUBLIC Qt6::Widgets Qt6::Concurrent)
 
-qt_add_executable(ModelShots WIN32 src/main.cpp)
+# Window icon (Qt resource) and, on Windows, the exe icon + version info (VERSIONINFO).
+set(MS_EXTRA_SOURCES res/resources.qrc)
+if(WIN32)
+    enable_language(RC)
+    set(MS_ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/res/app.ico")
+    configure_file(res/app.rc.in ${CMAKE_BINARY_DIR}/app.rc @ONLY)
+    list(APPEND MS_EXTRA_SOURCES ${CMAKE_BINARY_DIR}/app.rc)
+endif()
+
+qt_add_executable(ModelShots WIN32 src/main.cpp ${MS_EXTRA_SOURCES})
 target_link_libraries(ModelShots PRIVATE modelshots_core)
+target_compile_definitions(ModelShots PRIVATE MODELSHOTS_VERSION="${PROJECT_VERSION}")
 
 # Copy the Qt runtime (DLLs, platform plugins) next to the exe so it starts without Qt on PATH.
 option(MODELSHOTS_DEPLOY_ON_BUILD "Run windeployqt after building ModelShots (Windows)" ON)

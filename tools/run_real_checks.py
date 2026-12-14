@@ -63,6 +63,11 @@ CASES = [
     # k: COLLADA, lambert colour per geometry
     ("k_dae", "asym_colors.dae", "asym_colors", "+Y", "+Z", ALL_VIEWS, "asym_yup.obj",
      {"front": [RED], "angle": [RED, GREEN, BLUE]}),
+    # l, m: USD ASCII / USDZ, primvars:displayColor per mesh
+    ("l_usda", "asym_colors.usda", "asym_colors", "+Y", "+Z", ALL_VIEWS, "asym_yup.obj",
+     {"front": [RED], "angle": [RED, GREEN, BLUE]}),
+    ("m_usdz", "asym_colors.usdz", "asym_colors", "+Y", "+Z", ALL_VIEWS, "asym_yup.obj",
+     {"front": [RED], "angle": [RED, GREEN, BLUE]}),
 ]
 
 

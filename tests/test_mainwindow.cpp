@@ -3,6 +3,7 @@
 #include "Theme.h"
 #include "testmodels.h"
 
+#include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
@@ -13,7 +14,12 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMimeData>
+#include <QPainter>
+#include <QToolButton>
 #include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
@@ -206,7 +212,9 @@ private slots:
             const char* front;
         };
         for (const Case& c : {Case{"сцена.3mf", "+Z", "-Y"}, Case{"сцена.glb", "+Y", "+Z"},
-                              Case{"сцена.ply", "+Z", "-Y"}, Case{"сцена.step", "+Z", "-Y"}}) {
+                              Case{"сцена.ply", "+Z", "-Y"}, Case{"сцена.step", "+Z", "-Y"},
+                              Case{"сцена.usdz", "+Y", "+Z"}, Case{"сцена.usd", "+Y", "+Z"},
+                              Case{"сцена.usda", "+Y", "+Z"}, Case{"сцена.usdc", "+Y", "+Z"}}) {
             const QString p = h.modelDir + u'/' + QString::fromUtf8(c.file);
             QVERIFY(tmod::writeBytes(p, "x"));
             bool entered = false;
@@ -229,6 +237,57 @@ private slots:
         const QString text = h.child<QLabel>("modelInfoLabel")->text();
         QVERIFY2(text.contains(QStringLiteral("Цвета и материалы из файла")), qPrintable(text));
         QVERIFY(!text.contains(QStringLiteral("STL без цвета")));
+    }
+
+    // USD goes through the F3D probe (no native reader) and renders like any other format.
+    void dropUsdaRendersViaProbe() {
+        Harness h;
+        const QString usda = h.modelDir + QStringLiteral("/кот.usda");
+        QVERIFY(tmod::writeUsda(usda));
+        QVERIFY(h.drop({usda}));
+        QVERIFY(h.clickSaveAndWait());
+        QCOMPARE(h.reports, 1);
+        QVERIFY(h.lastAllSaved);
+        for (const QString& t : h.targets(usda)) QVERIFY2(QFileInfo::exists(t), qPrintable(t));
+    }
+
+    void objSingleMaterialShowsHint() {
+        Harness h;
+        auto* hint = h.child<QLabel>("modelHintLabel");
+        QVERIFY(hint);
+        QVERIFY(!hint->isVisibleTo(&h.window));
+
+        const QString dir = h.modelDir;
+        QVERIFY(tmod::writeBytes(dir + QStringLiteral("/кот.mtl"), "newmtl Steel_-_Satin\nKd 0.6 0.6 0.6\n"));
+        const QString obj = dir + QStringLiteral("/кот.obj");
+        QVERIFY(tmod::writeBytes(obj, "mtllib кот.mtl\nusemtl Steel_-_Satin\nv 0 0 0\n"));
+        QVERIFY(h.drop({obj}));
+        QVERIFY(hint->isVisibleTo(&h.window));
+        QVERIFY2(hint->text().contains(QStringLiteral("только один материал (Steel_-_Satin) без текстуры")),
+                 qPrintable(hint->text()));
+        QVERIFY(h.child<QPlainTextEdit>("logView")->toPlainText().contains(
+            QStringLiteral("только один материал")));
+
+        // Two materials: no hint. Loading another model clears the old hint.
+        QVERIFY(tmod::writeBytes(dir + QStringLiteral("/два.mtl"), "newmtl a\nnewmtl b\n"));
+        const QString obj2 = dir + QStringLiteral("/два.obj");
+        QVERIFY(tmod::writeBytes(obj2, "mtllib два.mtl\nv 0 0 0\n"));
+        QVERIFY(h.drop({obj2}));
+        QVERIFY(!hint->isVisibleTo(&h.window));
+
+        QVERIFY(h.drop({obj}));
+        QVERIFY(hint->isVisibleTo(&h.window));
+        QVERIFY(h.drop({h.makeStl()}));
+        QVERIFY(!hint->isVisibleTo(&h.window));
+    }
+
+    void objMissingMtlShowsHint() {
+        Harness h;
+        const QString obj = h.modelDir + QStringLiteral("/без материалов.obj");
+        QVERIFY(tmod::writeBytes(obj, "mtllib нет.mtl\nv 0 0 0\n"));
+        QVERIFY(h.drop({obj}));
+        QCOMPARE(h.child<QLabel>("modelHintLabel")->text(),
+                 QStringLiteral("Файл материалов нет.mtl не найден — модель будет серой."));
     }
 
     void rejectsTwoFilesAndWrongTypes() {
@@ -609,6 +668,336 @@ private slots:
         QVERIFY(!h.window.isRendering());
         QVERIFY(h.child<QLabel>("statusLabel")->text().contains(QStringLiteral("Ctrl+Shift+S")));
         QVERIFY(h.loggedArgs().isEmpty());
+    }
+
+    void siblingButtonLoadsColourFile() {
+        Harness h;
+        auto* box = h.child<QWidget>("siblingBox");
+        auto* button = h.child<QPushButton>("siblingOpenButton");
+        QVERIFY(box && button);
+        QVERIFY(!button->isVisibleTo(&h.window));
+
+        const QString obj = h.modelDir + QStringLiteral("/AICat.obj");
+        QVERIFY(tmod::writeBytes(obj, "v 0 0 0\n"));
+        QVERIFY(tmod::writeUsdz(h.modelDir + QStringLiteral("/aicat.usdz")));
+        QVERIFY(tmod::writeBytes(h.modelDir + QStringLiteral("/AICat.ply"), "x"));
+        QVERIFY(h.drop({obj}));
+        QVERIFY(button->isVisibleTo(&h.window));
+        QCOMPARE(button->text(), QStringLiteral("Открыть aicat.usdz"));
+        QCOMPARE(h.child<QLabel>("siblingLabel")->text(),
+                 QStringLiteral("Рядом есть aicat.usdz — в нём могут быть цвета."));
+
+        h.window.beginViewerGeneration();
+        QVERIFY(!h.window.statefilePath().isEmpty());
+        QTest::mouseClick(button, Qt::LeftButton);
+        QCOMPARE(h.child<QLabel>("modelLabel")->text(), QStringLiteral("aicat.usdz"));
+        QCOMPARE(QFileInfo(h.window.modelPath()).fileName(), QStringLiteral("aicat.usdz"));
+        QVERIFY(h.window.statefilePath().isEmpty());  // viewer generation was reset
+        QVERIFY(!button->isVisibleTo(&h.window));
+        QVERIFY(h.child<QComboBox>("upCombo")->currentText().startsWith(QStringLiteral("+Y")));
+    }
+
+    void siblingHiddenWithoutSiblingOrForNonObj() {
+        Harness h;
+        auto* button = h.child<QPushButton>("siblingOpenButton");
+        const QString obj = h.modelDir + QStringLiteral("/одинокий.obj");
+        QVERIFY(tmod::writeBytes(obj, "v 0 0 0\n"));
+        QVERIFY(tmod::writeBytes(h.modelDir + QStringLiteral("/другой.usdz"), "x"));
+        QVERIFY(h.drop({obj}));
+        QVERIFY(!button->isVisibleTo(&h.window));
+
+        // A sibling shows for an OBJ and disappears when another model is loaded.
+        QVERIFY(tmod::writeBytes(h.modelDir + QStringLiteral("/одинокий.glb"), "x"));
+        QVERIFY(h.drop({obj}));
+        QVERIFY(button->isVisibleTo(&h.window));
+        QVERIFY(h.drop({h.makeStl()}));
+        QVERIFY(!button->isVisibleTo(&h.window));
+        // The glb itself (not an OBJ) has no hint either.
+        QVERIFY(h.drop({h.modelDir + QStringLiteral("/одинокий.glb")}));
+        QVERIFY(!button->isVisibleTo(&h.window));
+    }
+
+    void menuBarHasFourMenus() {
+        Harness h;
+        QMenuBar* bar = h.window.menuBar();
+        QStringList titles;
+        for (QAction* a : bar->actions()) titles << a->text();
+        QCOMPARE(titles, (QStringList{"Файл", "Вид", "Настройки", "Справка"}));
+        for (const char* n : {"action_open", "action_save", "action_openDir", "action_chooseDir", "action_quit",
+                              "action_view", "action_log", "action_f3d", "action_reset", "action_help",
+                              "action_about", "action_aboutQt"})
+            QVERIFY2(h.child<QAction>(n), n);
+        QCOMPARE(h.child<QAction>("action_save")->shortcut(), QKeySequence(QStringLiteral("Ctrl+S")));
+        QCOMPARE(h.child<QAction>("action_open")->shortcut(), QKeySequence(QStringLiteral("Ctrl+O")));
+        QCOMPARE(h.child<QAction>("action_view")->shortcut(), QKeySequence(Qt::Key_F5));
+        QCOMPARE(h.child<QAction>("action_help")->shortcut(), QKeySequence(Qt::Key_F1));
+    }
+
+    void menuActionsFollowButtons() {
+        Harness h;
+        auto* save = h.child<QAction>("action_save");
+        auto* saveButton = h.child<QPushButton>("saveButton");
+        auto* view = h.child<QAction>("action_view");
+        auto* viewButton = h.child<QPushButton>("viewButton");
+        QCOMPARE(save->isEnabled(), saveButton->isEnabled());
+        for (const char* v : {"front", "side", "back", "top", "bottom", "angle"})
+            h.setChecked((QByteArray("viewCheck_") + v).constData(), false);
+        QVERIFY(!saveButton->isEnabled());
+        QCOMPARE(save->isEnabled(), false);
+        h.setChecked("viewCheck_front", true);
+        QCOMPARE(save->isEnabled(), true);
+        QCOMPARE(view->isEnabled(), viewButton->isEnabled());
+
+        // The Save action starts a render exactly like the button.
+        QVERIFY(h.drop({h.makeStl()}));
+        QSignalSpy spy(&h.window, &MainWindow::renderFinished);
+        save->trigger();
+        QVERIFY(h.window.isRendering());
+        QCOMPARE(save->isEnabled(), saveButton->isEnabled());
+        QVERIFY(!save->isEnabled());
+        QVERIFY(spy.wait(60000));
+        QCOMPARE(save->isEnabled(), saveButton->isEnabled());
+        QVERIFY(save->isEnabled());
+        QVERIFY(h.child<QAction>("action_openDir")->isEnabled());
+    }
+
+    void recentListUpdatesDedupesAndLimits() {
+        Harness h;
+        QVERIFY(h.window.recentModels().isEmpty());
+        QStringList made;
+        for (int i = 0; i < 10; ++i) {
+            made << h.makeStl(QStringLiteral("м%1.stl").arg(i));
+            QVERIFY(h.drop({made.last()}));
+        }
+        QStringList recent = h.window.recentModels();
+        QCOMPARE(recent.size(), MainWindow::kMaxRecent);
+        QCOMPARE(QFileInfo(recent.first()).fileName(), QStringLiteral("м9.stl"));
+        QCOMPARE(QFileInfo(recent.last()).fileName(), QStringLiteral("м2.stl"));
+
+        // Re-opening an older model moves it to the front without a duplicate.
+        QVERIFY(h.drop({made[5]}));
+        recent = h.window.recentModels();
+        QCOMPARE(recent.size(), MainWindow::kMaxRecent);
+        QCOMPARE(QFileInfo(recent.first()).fileName(), QStringLiteral("м5.stl"));
+        int count = 0;
+        for (const QString& p : recent) count += QFileInfo(p).fileName() == QStringLiteral("м5.stl") ? 1 : 0;
+        QCOMPARE(count, 1);
+
+        // The submenu lists the same models and the clear action empties it.
+        auto* menu = h.child<QMenu>("menu_recent");
+        QVERIFY(menu);
+        int items = 0;
+        for (QAction* a : menu->actions())
+            if (a->objectName().startsWith(QStringLiteral("recentAction_"))) ++items;
+        QCOMPARE(items, MainWindow::kMaxRecent);
+
+        QVERIFY(h.child<QAction>("action_clearRecent"));
+        h.child<QAction>("action_clearRecent")->trigger();
+        QVERIFY(h.window.recentModels().isEmpty());
+        QVERIFY(!h.child<QAction>("action_clearRecent")->isEnabled());
+    }
+
+    void recentEntryLoadsAndMissingEntryIsDisabled() {
+        Harness h;
+        const QString a = h.makeStl(QStringLiteral("первая.stl"));
+        const QString b = h.makeStl(QStringLiteral("вторая.stl"));
+        QVERIFY(h.drop({a}));
+        QVERIFY(h.drop({b}));
+        QFile::remove(a);
+        auto* menu = h.child<QMenu>("menu_recent");
+        emit menu->aboutToShow();  // rebuilt when the menu opens
+        QAction* first = h.child<QAction>("recentAction_0");
+        QAction* second = h.child<QAction>("recentAction_1");
+        QVERIFY(first && second);
+        QVERIFY(first->isEnabled());
+        QVERIFY(!second->isEnabled());  // the deleted file stays visible but cannot be chosen
+        QVERIFY(h.drop({h.makeStl(QStringLiteral("третья.stl"))}));
+        first = h.child<QAction>("recentAction_1");  // b is now the second entry
+        first->trigger();
+        QCOMPARE(h.child<QLabel>("modelLabel")->text(), QStringLiteral("вторая.stl"));
+    }
+
+    void logActionTogglesLogPanel() {
+        Harness h;
+        auto* log = h.child<QPlainTextEdit>("logView");
+        auto* action = h.child<QAction>("action_log");
+        QVERIFY(action->isCheckable());
+        QVERIFY(!log->isVisibleTo(&h.window));
+        QVERIFY(!action->isChecked());
+        action->trigger();
+        QVERIFY(log->isVisibleTo(&h.window));
+        QVERIFY(h.child<QToolButton>("logToggle")->isChecked());
+        // The toggle button keeps the action in sync.
+        h.child<QToolButton>("logToggle")->click();
+        QVERIFY(!log->isVisibleTo(&h.window));
+        QVERIFY(!action->isChecked());
+    }
+
+    void aboutTextContainsVersionAndLicences() {
+        Harness h;
+        QCoreApplication::setApplicationVersion(QStringLiteral("9.8.7"));
+        const QString text = h.window.aboutText();
+        QVERIFY2(text.contains(QStringLiteral("9.8.7")), qPrintable(text));
+        QVERIFY(text.contains(QStringLiteral("Model Shots")));
+        QVERIFY(text.contains(QString::fromLatin1(qVersion())));
+        QVERIFY(text.contains(QStringLiteral("Qt (LGPLv3)")));
+        QVERIFY(text.contains(QStringLiteral("F3D (BSD-3-Clause)")));
+        QCoreApplication::setApplicationVersion(QString());
+        QCOMPARE(MainWindow::quickStartText().count(u'\n'), 4);
+    }
+
+    void resetSettingsClearsStoredValues() {
+        Harness h;
+        QVERIFY(h.drop({h.makeStl()}));
+        QVERIFY(!h.window.recentModels().isEmpty());
+        bool asked = false;
+        h.window.setResetConfirmer([&]() { asked = true; return false; });
+        h.child<QAction>("action_reset")->trigger();
+        QVERIFY(asked);
+        QVERIFY(!h.window.recentModels().isEmpty());
+        QCOMPARE(h.window.outputDir(), h.outDir);
+
+        h.window.setResetConfirmer([]() { return true; });
+        h.child<QAction>("action_reset")->trigger();
+        QVERIFY(h.window.recentModels().isEmpty());
+        QVERIFY(h.window.outputDir().isEmpty());
+        QVERIFY(h.child<QLineEdit>("outputDirEdit")->text().isEmpty());
+        QVERIFY(!h.settings.contains("output/dir"));
+        QVERIFY(!h.settings.contains("recent/models"));
+    }
+
+    void resetSettingsClearsViewerGenerationAndCamera() {
+        Harness h;
+        QVERIFY(h.drop({h.makeStl()}));
+        QVERIFY(h.window.applyStatefile(h.writeState("state.json", "10,-100,20")));
+        QVERIFY(!h.window.statefilePath().isEmpty());
+        QVERIFY(h.child<QLabel>("frameStatusLabel")->text() != QStringLiteral("Ракурс ещё не получен"));
+
+        h.window.setResetConfirmer([]() { return true; });
+        h.child<QAction>("action_reset")->trigger();
+        QVERIFY(h.window.statefilePath().isEmpty());
+        QCOMPARE(h.child<QLabel>("frameStatusLabel")->text(), QStringLiteral("Ракурс ещё не получен"));
+        // Menu actions are in their normal (idle) state after the reset.
+        QVERIFY(h.child<QAction>("action_reset")->isEnabled());
+        QVERIFY(h.child<QAction>("action_open")->isEnabled());
+        QVERIFY(h.child<QMenu>("menu_recent")->isEnabled());
+        QVERIFY(h.child<QAction>("action_save")->isEnabled());
+        QVERIFY(!h.child<QAction>("action_clearRecent")->isEnabled());  // recent list is empty now
+    }
+
+    // While a render runs, everything that changes the model or the settings is disabled.
+    void modelAndSettingsControlsDisabledWhileRendering() {
+        Harness h;
+        const QString obj = h.modelDir + QStringLiteral("/кот.obj");
+        QVERIFY(tmod::writeObj(obj));
+        QVERIFY(tmod::writeBytes(h.modelDir + QStringLiteral("/кот.glb"), "x"));
+        QVERIFY(h.drop({obj}));
+        auto* sibling = h.child<QPushButton>("siblingOpenButton");
+        QVERIFY(sibling->isVisibleTo(&h.window));
+        QVERIFY(sibling->isEnabled());
+        const QString modelBefore = h.window.modelPath();
+
+        QSignalSpy spy(&h.window, &MainWindow::renderFinished);
+        QTest::mouseClick(h.child<QPushButton>("saveButton"), Qt::LeftButton);
+        QVERIFY(h.window.isRendering());
+        QVERIFY(!sibling->isEnabled());
+        QVERIFY(!h.child<QPushButton>("openButton")->isEnabled());
+        QVERIFY(!h.child<QAction>("action_open")->isEnabled());
+        QVERIFY(!h.child<QMenu>("menu_recent")->isEnabled());
+        QVERIFY(!h.child<QAction>("action_reset")->isEnabled());
+
+        // A click on the disabled sibling button does nothing; the reset action does not even ask.
+        bool asked = false;
+        h.window.setResetConfirmer([&]() { asked = true; return true; });
+        QTest::mouseClick(sibling, Qt::LeftButton);
+        h.child<QAction>("action_reset")->trigger();
+        QVERIFY(!asked);
+        QCOMPARE(h.window.modelPath(), modelBefore);
+        QVERIFY(h.window.isRendering());
+
+        QVERIFY(spy.wait(60000));
+        QVERIFY(sibling->isEnabled());
+        QVERIFY(h.child<QAction>("action_reset")->isEnabled());
+        QVERIFY(h.child<QMenu>("menu_recent")->isEnabled());
+    }
+
+    // Screenshots for the review: MODELSHOTS_UI_SHOTS = folder for ui_menu.png and ui_sibling.png.
+    void uiScreenshots() {
+        const QString dir = qEnvironmentVariable("MODELSHOTS_UI_SHOTS");
+        if (dir.isEmpty()) return;
+        Harness h;
+        h.window.resize(1100, 760);
+        const QString obj = h.modelDir + QStringLiteral("/AICat.obj");
+        QVERIFY(tmod::writeBytes(h.modelDir + QStringLiteral("/AICat.mtl"), "newmtl Steel\nKd 0.6 0.6 0.6\n"));
+        QVERIFY(tmod::writeBytes(obj, "mtllib AICat.mtl\nv 0 0 0\n"));
+        QVERIFY(tmod::writeUsdz(h.modelDir + QStringLiteral("/AICat.usdz")));
+        QVERIFY(h.drop({h.makeStl(QStringLiteral("Корпус датчика.stl"))}));
+        QVERIFY(h.drop({obj}));
+        QTest::qWait(300);
+        QVERIFY(h.window.grab().save(dir + QStringLiteral("/ui_sibling.png")));
+
+        // Menu «Файл» opened under its title: composite the popup onto the window image.
+        auto* menu = h.child<QMenu>("menu_file");
+        QVERIFY(menu);
+        QMenuBar* bar = h.window.menuBar();
+        const QRect r = bar->actionGeometry(menu->menuAction());
+        menu->popup(bar->mapToGlobal(r.bottomLeft()));
+        QTest::qWait(300);
+        QPixmap shot = h.window.grab();
+        const QPixmap popup = menu->grab();
+        {
+            QPainter p(&shot);
+            p.drawPixmap(h.window.mapFromGlobal(menu->pos()), popup);
+        }
+        menu->hide();
+        QVERIFY(shot.save(dir + QStringLiteral("/ui_menu.png")));
+    }
+
+    // Documentation screenshots with REAL F3D renders. Run the test exe directly with
+    // QT_QPA_PLATFORM=windows (offscreen has no fonts): MODELSHOTS_REAL_SHOTS = output folder,
+    // MODELSHOTS_F3D = f3d.exe, MODELSHOTS_SHOT_MODEL = a coloured model (e.g. asym_colors.usdz).
+    // Writes main.png and menu.png.
+    void docScreenshots() {
+        const QString dir = qEnvironmentVariable("MODELSHOTS_REAL_SHOTS");
+        const QString f3d = qEnvironmentVariable("MODELSHOTS_F3D");
+        const QString model = qEnvironmentVariable("MODELSHOTS_SHOT_MODEL");
+        if (dir.isEmpty() || f3d.isEmpty() || model.isEmpty()) return;
+        Harness h;
+        h.window.setF3dPath(f3d);
+        h.window.resize(1100, 760);
+        // Optional MODELSHOTS_SHOT_ROOT: neutral folders (<root>/Models, <root>/Renders) so that
+        // no personal temp path appears in the screenshots.
+        QString modelDir = h.modelDir;
+        const QString root = qEnvironmentVariable("MODELSHOTS_SHOT_ROOT");
+        if (!root.isEmpty()) {
+            modelDir = root + QStringLiteral("/Models");
+            QVERIFY(QDir().mkpath(modelDir));
+            QVERIFY(QDir().mkpath(root + QStringLiteral("/Renders")));
+            h.window.setOutputDir(root + QStringLiteral("/Renders"));
+        }
+        const QString copy = modelDir + QStringLiteral("/Sample model.") + QFileInfo(model).suffix();
+        QFile::remove(copy);
+        QVERIFY(QFile::copy(model, copy));
+        QVERIFY(h.drop({copy}));
+        QVERIFY(h.clickSaveAndWait(240000));
+        h.child<QScrollArea>("leftScroll")->verticalScrollBar()->setValue(0);
+        QTest::qWait(500);
+        QVERIFY(h.window.grab().save(dir + QStringLiteral("/main.png")));
+
+        auto* menu = h.child<QMenu>("menu_file");
+        QVERIFY(menu);
+        QMenuBar* bar = h.window.menuBar();
+        const QRect r = bar->actionGeometry(menu->menuAction());
+        menu->popup(bar->mapToGlobal(r.bottomLeft()));
+        QTest::qWait(300);
+        QPixmap shot = h.window.grab();
+        const QPixmap popup = menu->grab();
+        {
+            QPainter p(&shot);
+            p.drawPixmap(h.window.mapFromGlobal(menu->pos()), popup);
+        }
+        menu->hide();
+        QVERIFY(shot.save(dir + QStringLiteral("/menu.png")));
     }
 
     void screenshotHook() {

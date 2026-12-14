@@ -11,3 +11,7 @@ __pycache__/
 *.bkp
 .$*
 .env
+*.zip
+aqtinstall.log
+# Rendered test images stay out of the repo; documentation images live in docs/images/.
+/*.png

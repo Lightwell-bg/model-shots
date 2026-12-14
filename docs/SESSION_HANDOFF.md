@@ -1,16 +1,16 @@
 # Session handoff — Model Shots (2026-12-14)
 
-Status: v0.1.0 + "six views / front from 3D preview / new UI" + "colours from file" (STL, OBJ, OBJ+MTL, PLY, GLTF, GLB, 3MF, DAE tested; FBX, STEP accepted but untested). Each stage got one completed Codex review (`codex exec --sandbox read-only`): review 1 — 8 findings, review 2 — 4 findings + test gaps, review 3 (colours) — 4 P2 findings + test gaps. All fixed and re-verified.
-Git: repo `main`, local only (no remote). Commits: c112dc4 (first version), fa678f3 (six views, preview front, UI, colours).
+Status: v1.0.0 — six views, front from 3D preview, colours from file (STL, OBJ, OBJ+MTL, PLY, GLTF, GLB, 3MF, DAE, USD/USDZ tested; FBX, STEP accepted but untested), OBJ hints (single material, coloured sibling file), standard menu, MIT licence, release packaging, CI workflow. Every significant stage got one completed Codex review (`codex exec --sandbox read-only`).
+Git: repo `main`; public GitHub repo Lightwell-bg/model-shots (see Project rules for the publishing decision).
 
 ## Verified (Windows 11 dev machine)
 - `ctest --preset msvc-release`: 10/10 (test_real_f3d, check_real_renders Skipped without `MODELSHOTS_F3D`); with `MODELSHOTS_F3D=D:\Tools\F3D\F3D-4.0.1-Windows-x86_64\bin\f3d.exe`: 10/10.
-- Real F3D, 11 cases × up to 6 views: geometry PASS, scale spread ≤ 0.14 %, margins ≥ 5 %, no mirroring; colour cases (PLY, OBJ+MTL, GLTF, 3MF, GLB with node transform, DAE) show red/green/blue parts.
-- Real viewer: Ctrl+Shift+S (replayed via `--interaction-test-play`) writes the statefile.
-- Package `dist\ModelShots-0.1.0-8.zip` (dev shell, with vc_redist.x64.exe). Earlier zips are outdated.
+- Real F3D, 13 cases × up to 6 views: geometry PASS, scale spread ≤ 0.14 %, margins ≥ 5 %, no mirroring; colour cases show red/green/blue parts.
+- A real Fusion USDZ model renders in colour; the same model's Fusion OBJ has one grey material (the app shows an amber hint and a button for the coloured sibling file).
+- Release package `dist\ModelShots-1.0.0-win64.zip` (≈115 MB, F3D, licences, README.txt, vc_redist.x64.exe). `bin\package.ps1` bundles F3D by default and refuses while the app from dist runs.
 
 ## Not verified
-- Windows 10; a human pressing Ctrl+Shift+S and rotating with the mouse; clicking a thumbnail; clean machine without VC++ runtime; real FBX/STEP files; slicer 3MF files that use only `<basematerials>`.
+- Windows 10; a human pressing Ctrl+Shift+S and rotating with the mouse; clicking a thumbnail; clean machine without VC++ runtime; real FBX/STEP files; slicer 3MF files that use only `<basematerials>`; the GitHub Actions CI run (until the first push).
 
 ## Next (if asked)
-1. Manual Win10 run of the -8 zip. 2. Push only if the user adds a remote and asks.
+1. Manual Win10 run of the release zip. 2. Code signing (the exe is unsigned → SmartScreen warning).

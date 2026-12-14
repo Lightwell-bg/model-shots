@@ -30,6 +30,7 @@ QLabel[muted="true"] { color: #667085; }
 QLabel[tone="ok"] { color: #067647; }
 QLabel[tone="error"] { color: #B42318; }
 QLabel[tone="muted"] { color: #667085; }
+QLabel[tone="warn"] { color: #B54708; }
 
 QFrame#dropZone {
     background: #F9FAFB;
@@ -81,6 +82,14 @@ QToolButton#logToggle {
 QPlainTextEdit#logView {
     background: #FFFFFF; border: 1px solid #E2E5EA; border-radius: 8px; font-family: Consolas;
 }
+QMenuBar { background: #FFFFFF; border-bottom: 1px solid #E2E5EA; padding: 2px 6px; color: #101828; }
+QMenuBar::item { background: transparent; padding: 5px 10px; border-radius: 6px; }
+QMenuBar::item:selected, QMenuBar::item:pressed { background: #DBE7FE; }
+QMenu { background: #FFFFFF; border: 1px solid #E2E5EA; padding: 4px; color: #101828; }
+QMenu::item { padding: 6px 28px 6px 22px; border-radius: 6px; background: transparent; }
+QMenu::item:selected { background: #DBE7FE; color: #101828; }
+QMenu::item:disabled { color: #98A2B3; background: transparent; }
+QMenu::separator { height: 1px; background: #E2E5EA; margin: 4px 8px; }
 QToolTip { background: #101828; color: #FFFFFF; border: none; padding: 4px 6px; }
 )CSS";
 

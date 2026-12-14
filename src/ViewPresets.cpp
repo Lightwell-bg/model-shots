@@ -145,7 +145,7 @@ bool isValid(const Orientation& o) { return allowedFronts(o.up).contains(o.front
 
 Orientation defaultOrientation(const QString& fileSuffix) {
     // Z-up formats (CAD / printing): front -Y. Y-up formats (glTF, FBX by spec; OBJ, DAE by
-    // convention): front +Z.
+    // convention; USD/USDZ default to Y-up): front +Z.
     static const QStringList zUp{QStringLiteral("stl"), QStringLiteral("3mf"), QStringLiteral("ply"),
                                  QStringLiteral("stp"), QStringLiteral("step")};
     if (zUp.contains(fileSuffix.toLower())) return {Axis::PosZ, Axis::NegY};

@@ -20,6 +20,8 @@ Outputs (into the given directory):
   asym_colors_transformed.glb  binary glTF, Y up, root node translation (100,0,0) + scale 2
   asym_glb_transformed.obj     reference OBJ with the transformed coordinates (for check_renders)
   asym_colors.dae     COLLADA 1.4.1, Y up, lambert colour per box
+  asym_colors.usda    USD ASCII, Y up, UsdGeomMesh per box with constant primvars:displayColor
+  asym_colors.usdz    the same model as a stored, 64-byte aligned USDZ archive
   broken.stl          truncated garbage for error-path tests
   model_meta.json     boxes and frames, consumed by tools/check_renders.py
 
@@ -338,6 +340,53 @@ def write_3mf_colors(path):
         z.writestr("3D/3dmodel.model", model)
 
 
+def usda_text():
+    """USD ASCII (Y up, metersPerUnit 1): one UsdGeomMesh per box (no subdivision).
+
+    The colour is a constant-interpolation primvars:displayColor per mesh (F3D 4.0.1 renders it).
+    """
+    lines = ['#usda 1.0', '(', '    defaultPrim = "Root"', '    metersPerUnit = 1',
+             '    upAxis = "Y"', ')', '', 'def Xform "Root"', '{']
+    for name, (lo, hi) in BOXES.items():
+        v, t = indexed_box(lo, hi, 0)
+        pts = ", ".join("(%g, %g, %g)" % zup_to_yup(p) for p in v)
+        idx = ", ".join("%d, %d, %d" % tri for tri in t)
+        r, g, b = (c / 255.0 for c in BOX_COLORS[name])
+        lines += ['    def Mesh "%s"' % name, '    {',
+                  '        int[] faceVertexCounts = [%s]' % ", ".join("3" for _ in t),
+                  '        int[] faceVertexIndices = [%s]' % idx,
+                  '        point3f[] points = [%s]' % pts,
+                  '        uniform token subdivisionScheme = "none"',
+                  '        uniform bool doubleSided = true',
+                  '        color3f[] primvars:displayColor = [(%g, %g, %g)] (' % (r, g, b),
+                  '            interpolation = "constant"', '        )', '    }']
+    lines += ['}', '']
+    return "\n".join(lines)
+
+
+def write_usda_colors(path):
+    """USD ASCII (Y up), colour per box via primvars:displayColor."""
+    Path(path).write_text(usda_text(), encoding="ascii")
+
+
+def write_usdz_colors(path):
+    """USDZ: stored (uncompressed) ZIP whose first entry is the .usda, data 64-byte aligned.
+
+    The alignment is made with an extra field in the local file header, as the USDZ spec asks.
+    """
+    import zipfile
+
+    name = "asym_colors.usda"
+    pad = (-(30 + len(name))) % 64
+    if pad < 4:
+        pad += 64
+    info = zipfile.ZipInfo(name, date_time=(2020, 1, 1, 0, 0, 0))
+    info.compress_type = zipfile.ZIP_STORED
+    info.extra = struct.pack("<HH", 0x1986, pad - 4) + b"\0" * (pad - 4)
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
+        z.writestr(info, usda_text().encode("ascii"))
+
+
 def main():
     if len(sys.argv) != 2:
         print(__doc__)
@@ -354,6 +403,8 @@ def main():
     write_gltf_colors(out / "asym_colors_transformed.glb", glb=True, transformed=True)
     write_obj_glb_transformed(out / "asym_glb_transformed.obj")
     write_dae_colors(out / "asym_colors.dae")
+    write_usda_colors(out / "asym_colors.usda")
+    write_usdz_colors(out / "asym_colors.usdz")
     (out / "broken.stl").write_bytes(b"solid broken\nfacet normal 0 0 1\n outer loop\n vertex 1 2")
     meta = {
         "boxes_zup": BOXES,
@@ -367,6 +418,8 @@ def main():
             "asym_colors_transformed.glb": {"up": "+Y", "front": "+Z", "yup_mapped": True,
                                             "reference": "asym_glb_transformed.obj"},
             "asym_colors.dae": {"up": "+Y", "front": "+Z", "yup_mapped": True},
+            "asym_colors.usda": {"up": "+Y", "front": "+Z", "yup_mapped": True},
+            "asym_colors.usdz": {"up": "+Y", "front": "+Z", "yup_mapped": True},
         },
     }
     (out / "model_meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")

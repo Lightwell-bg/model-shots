@@ -13,11 +13,13 @@
 #include <functional>
 #include <memory>
 
+class QAction;
 class QCheckBox;
 class QComboBox;
 class QFrame;
 class QLabel;
 class QLineEdit;
+class QMenu;
 class QMimeData;
 class QPlainTextEdit;
 class QProcess;
@@ -62,6 +64,18 @@ public:
 
     void setOverwriteConfirmer(OverwriteConfirmer c) { m_confirmer = std::move(c); }
     void setReportPresenter(ReportPresenter p) { m_presenter = std::move(p); }
+    // Asks "reset all settings?"; replaced in tests so that no modal dialog opens.
+    using ResetConfirmer = std::function<bool()>;
+    void setResetConfirmer(ResetConfirmer c) { m_resetConfirmer = std::move(c); }
+
+    // Recent models (newest first, at most kMaxRecent), read from QSettings "recent/models".
+    static constexpr int kMaxRecent = 8;
+    QStringList recentModels() const;
+
+    // Text of the "About" dialog (name, version, F3D version, Qt version, licences).
+    QString aboutText() const;
+    // Short usage steps shown by "Quick start" when there is no help file or URL.
+    static QString quickStartText();
 
 signals:
     void renderFinished(bool allSaved);
@@ -100,6 +114,17 @@ private:
     void onJobFinished(RenderJob* job, bool allSaved);
     void refreshF3dVersion();
     void showVersion(const QString& text);
+
+    // Menu bar, recent models, sibling colour-file hint.
+    void buildMenus();
+    void rebuildRecentMenu();
+    void addRecent(const QString& path);
+    void openRecent(const QString& path);
+    void clearRecent();
+    void updateSiblingHint();
+    void openOutputFolder();
+    void showHelp();
+    void resetSettings();
     static QString singleModelFromMime(const QMimeData* mime);
 
     // Front-view source
@@ -147,6 +172,11 @@ private:
     QFrame* m_dropZone = nullptr;
     QLabel* m_modelLabel = nullptr;
     QLabel* m_modelInfoLabel = nullptr;
+    QLabel* m_modelHintLabel = nullptr;  // amber warning (e.g. single-material OBJ), hidden when empty
+    QWidget* m_siblingBox = nullptr;     // "a coloured file lies next to this OBJ" hint + button
+    QLabel* m_siblingLabel = nullptr;
+    QPushButton* m_siblingButton = nullptr;
+    QString m_siblingPath;
     QPushButton* m_openButton = nullptr;
     QRadioButton* m_axisRadio = nullptr;
     QRadioButton* m_previewRadio = nullptr;
@@ -169,6 +199,19 @@ private:
     QLabel* m_statusLabel = nullptr;
     QToolButton* m_logToggle = nullptr;
     QPlainTextEdit* m_logView = nullptr;
+
+    // Menu actions (enabled state mirrors the matching buttons, see updateControls()).
+    QAction* m_actOpen = nullptr;
+    QAction* m_actChooseDir = nullptr;
+    QAction* m_actSave = nullptr;
+    QAction* m_actOpenDir = nullptr;
+    QAction* m_actView = nullptr;
+    QAction* m_actLog = nullptr;
+    QAction* m_actF3d = nullptr;
+    QAction* m_actReset = nullptr;
+    QAction* m_actClearRecent = nullptr;
+    QMenu* m_recentMenu = nullptr;
+    ResetConfirmer m_resetConfirmer;
 
     QPointer<RenderJob> m_job;
     QPointer<QProcess> m_versionProcess;

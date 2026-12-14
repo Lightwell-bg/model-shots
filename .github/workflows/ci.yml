@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: MSVC developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Qt 6.8.3
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          host: windows
+          target: desktop
+          arch: win64_msvc2022_64
+          cache: true
+
+      # The action exports QT_ROOT_DIR, which CMakeLists.txt puts first in CMAKE_PREFIX_PATH.
+      - name: Configure
+        run: cmake --preset msvc-release
+
+      - name: Build
+        run: cmake --build --preset msvc-release
+
+      # Real-F3D tests are skipped (exit code 77) because MODELSHOTS_F3D is not set.
+      - name: Test
+        run: ctest --preset msvc-release --output-on-failure

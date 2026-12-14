@@ -5,6 +5,7 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QIcon>
 #include <QSettings>
 
 int main(int argc, char* argv[]) {
@@ -12,6 +13,12 @@ int main(int argc, char* argv[]) {
     QCoreApplication::setOrganizationName(QStringLiteral("ModelShots"));
     QCoreApplication::setApplicationName(QStringLiteral("Model Shots"));
 
+#ifdef MODELSHOTS_VERSION
+    if (QCoreApplication::applicationVersion().isEmpty())
+        QCoreApplication::setApplicationVersion(QStringLiteral(MODELSHOTS_VERSION));
+#endif
+
+    app.setWindowIcon(QIcon(QStringLiteral(":/app.png")));
     ms::applyTheme(app);
 
     QSettings settings;  // native storage (registry on Windows)

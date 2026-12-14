@@ -4,6 +4,8 @@
 #include "F3dLocator.h"
 #include "ModelFormats.h"
 
+#include <QAction>
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -20,7 +22,10 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QKeySequence>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QMimeData>
 #include <QPlainTextEdit>
@@ -100,6 +105,11 @@ public:
 };
 
 bool braceFree(const QString& p) { return !p.contains(u'{') && !p.contains(u'}'); }
+
+// Online help page opened by "Справка → Быстрый старт". If it cannot be opened (or is empty), the
+// app looks for a local QUICK_START.html / README.txt next to the exe and finally shows the
+// built-in steps.
+const QString kHelpUrl = QStringLiteral("https://github.com/Lightwell-bg/model-shots/blob/main/docs/INSTALL.md");
 
 const QString kNeedFrameText =
     QStringLiteral("Сначала поверните модель в окне F3D и нажмите Ctrl+Shift+S");
@@ -286,7 +296,7 @@ void MainWindow::buildUi() {
     auto* zoneLayout = new QVBoxLayout(m_dropZone);
     zoneLayout->setAlignment(Qt::AlignCenter);
     zoneLayout->setSpacing(4);
-    auto* zoneText = new QLabel(QStringLiteral("Перетащите 3D-модель сюда (STL, OBJ, PLY, GLB, 3MF, STEP…)"), m_dropZone);
+    auto* zoneText = new QLabel(QStringLiteral("Перетащите 3D-модель сюда (STL, OBJ, PLY, GLB, 3MF, USDZ, STEP…)"), m_dropZone);
     zoneText->setAlignment(Qt::AlignCenter);
     auto* zoneOr = new QLabel(QStringLiteral("или"), m_dropZone);
     zoneOr->setAlignment(Qt::AlignCenter);
@@ -305,8 +315,29 @@ void MainWindow::buildUi() {
     m_modelInfoLabel->setObjectName(QStringLiteral("modelInfoLabel"));
     m_modelInfoLabel->setProperty("muted", true);
     m_modelInfoLabel->setWordWrap(true);
+    m_modelHintLabel = new QLabel(inner);
+    m_modelHintLabel->setObjectName(QStringLiteral("modelHintLabel"));
+    m_modelHintLabel->setProperty("tone", QStringLiteral("warn"));
+    m_modelHintLabel->setWordWrap(true);
+    m_modelHintLabel->setVisible(false);
     body->addWidget(m_modelLabel);
     body->addWidget(m_modelInfoLabel);
+    body->addWidget(m_modelHintLabel);
+    m_siblingBox = new QWidget(inner);
+    m_siblingBox->setObjectName(QStringLiteral("siblingBox"));
+    auto* siblingLayout = new QVBoxLayout(m_siblingBox);
+    siblingLayout->setContentsMargins(0, 0, 0, 0);
+    siblingLayout->setSpacing(6);
+    m_siblingLabel = new QLabel(m_siblingBox);
+    m_siblingLabel->setObjectName(QStringLiteral("siblingLabel"));
+    m_siblingLabel->setProperty("tone", QStringLiteral("warn"));
+    m_siblingLabel->setWordWrap(true);
+    m_siblingButton = new QPushButton(m_siblingBox);
+    m_siblingButton->setObjectName(QStringLiteral("siblingOpenButton"));
+    siblingLayout->addWidget(m_siblingLabel);
+    siblingLayout->addWidget(m_siblingButton, 0, Qt::AlignLeft);
+    m_siblingBox->setVisible(false);
+    body->addWidget(m_siblingBox);
 
     // 2. Front view
     QFrame* card2 = makeCard(inner, QStringLiteral("2"), QStringLiteral("Ракурс"), &body);
@@ -480,6 +511,13 @@ void MainWindow::buildUi() {
     applyOrientation(m_orientation);
     onViewSelectionChanged();
 
+    buildMenus();
+    updateControls();
+
+    connect(m_siblingButton, &QPushButton::clicked, this, [this]() {
+        const QString target = m_siblingPath;  // loadModel() replaces m_siblingPath
+        if (!target.isEmpty()) loadModel(target);
+    });
     connect(m_openButton, &QPushButton::clicked, this, &MainWindow::chooseModel);
     connect(m_f3dBrowseButton, &QPushButton::clicked, this, &MainWindow::chooseF3d);
     connect(m_outputBrowseButton, &QPushButton::clicked, this, &MainWindow::chooseOutputDir);
@@ -497,7 +535,212 @@ void MainWindow::buildUi() {
     connect(m_logToggle, &QToolButton::toggled, this, [this](bool on) {
         m_logView->setVisible(on);
         m_logToggle->setText(on ? QStringLiteral("▾ Журнал") : QStringLiteral("▸ Журнал"));
+        if (m_actLog) m_actLog->setChecked(on);
     });
+    connect(m_actLog, &QAction::toggled, m_logToggle, &QToolButton::setChecked);
+}
+
+void MainWindow::buildMenus() {
+    QMenuBar* bar = menuBar();
+    bar->setObjectName(QStringLiteral("mainMenuBar"));
+
+    auto makeAction = [this](const QString& text, const char* name, const QKeySequence& key = QKeySequence()) {
+        auto* a = new QAction(text, this);
+        a->setObjectName(QString::fromLatin1(name));
+        if (!key.isEmpty()) a->setShortcut(key);
+        return a;
+    };
+
+    // ---- File ----
+    QMenu* file = bar->addMenu(QStringLiteral("Файл"));
+    file->setObjectName(QStringLiteral("menu_file"));
+    m_actOpen = makeAction(QStringLiteral("Открыть модель…"), "action_open", QKeySequence(QStringLiteral("Ctrl+O")));
+    file->addAction(m_actOpen);
+    m_recentMenu = file->addMenu(QStringLiteral("Недавние модели"));
+    m_recentMenu->setObjectName(QStringLiteral("menu_recent"));
+    m_actClearRecent = makeAction(QStringLiteral("Очистить список"), "action_clearRecent");
+    file->addSeparator();
+    m_actChooseDir = makeAction(QStringLiteral("Выбрать папку для рендеров…"), "action_chooseDir");
+    file->addAction(m_actChooseDir);
+    m_actSave = makeAction(QStringLiteral("Сохранить рендеры"), "action_save", QKeySequence(QStringLiteral("Ctrl+S")));
+    file->addAction(m_actSave);
+    m_actOpenDir = makeAction(QStringLiteral("Открыть папку с рендерами"), "action_openDir");
+    file->addAction(m_actOpenDir);
+    file->addSeparator();
+    QAction* quit = makeAction(QStringLiteral("Выход"), "action_quit", QKeySequence(QStringLiteral("Ctrl+Q")));
+    file->addAction(quit);
+
+    // ---- View ----
+    QMenu* view = bar->addMenu(QStringLiteral("Вид"));
+    view->setObjectName(QStringLiteral("menu_view"));
+    m_actView = makeAction(QStringLiteral("3D-просмотр"), "action_view", QKeySequence(Qt::Key_F5));
+    view->addAction(m_actView);
+    m_actLog = makeAction(QStringLiteral("Журнал"), "action_log", QKeySequence(QStringLiteral("Ctrl+L")));
+    m_actLog->setCheckable(true);
+    view->addAction(m_actLog);
+
+    // ---- Settings ----
+    QMenu* settings = bar->addMenu(QStringLiteral("Настройки"));
+    settings->setObjectName(QStringLiteral("menu_settings"));
+    m_actF3d = makeAction(QStringLiteral("Указать F3D…"), "action_f3d");
+    settings->addAction(m_actF3d);
+    m_actReset = makeAction(QStringLiteral("Сбросить настройки…"), "action_reset");
+    settings->addAction(m_actReset);
+
+    // ---- Help ----
+    QMenu* help = bar->addMenu(QStringLiteral("Справка"));
+    help->setObjectName(QStringLiteral("menu_help"));
+    QAction* quick = makeAction(QStringLiteral("Быстрый старт"), "action_help", QKeySequence(Qt::Key_F1));
+    help->addAction(quick);
+    QAction* about = makeAction(QStringLiteral("О программе"), "action_about");
+    help->addAction(about);
+    QAction* aboutQt = makeAction(QStringLiteral("О Qt"), "action_aboutQt");
+    help->addAction(aboutQt);
+
+    connect(m_actOpen, &QAction::triggered, this, &MainWindow::chooseModel);
+    connect(m_actClearRecent, &QAction::triggered, this, &MainWindow::clearRecent);
+    connect(m_actChooseDir, &QAction::triggered, this, &MainWindow::chooseOutputDir);
+    connect(m_actSave, &QAction::triggered, this, &MainWindow::startRender);
+    connect(m_actOpenDir, &QAction::triggered, this, &MainWindow::openOutputFolder);
+    connect(quit, &QAction::triggered, this, &QWidget::close);
+    connect(m_actView, &QAction::triggered, this, &MainWindow::openViewer);
+    connect(m_actF3d, &QAction::triggered, this, &MainWindow::chooseF3d);
+    connect(m_actReset, &QAction::triggered, this, &MainWindow::resetSettings);
+    connect(quick, &QAction::triggered, this, &MainWindow::showHelp);
+    connect(about, &QAction::triggered, this,
+            [this]() { QMessageBox::about(this, QStringLiteral("О программе"), aboutText()); });
+    connect(aboutQt, &QAction::triggered, this, []() { QApplication::aboutQt(); });
+    // The output folder may appear or vanish while the app runs.
+    connect(file, &QMenu::aboutToShow, this, [this]() {
+        m_actOpenDir->setEnabled(!m_outputDir.isEmpty() && QFileInfo(m_outputDir).isDir());
+    });
+    connect(m_recentMenu, &QMenu::aboutToShow, this, [this]() { rebuildRecentMenu(); });
+    rebuildRecentMenu();
+}
+
+QStringList MainWindow::recentModels() const {
+    return m_settings ? m_settings->value(QStringLiteral("recent/models")).toStringList() : QStringList();
+}
+
+void MainWindow::rebuildRecentMenu() {
+    m_recentMenu->clear();
+    const QStringList list = recentModels();
+    int i = 0;
+    for (const QString& path : list) {
+        QString label = QFileInfo(path).fileName();
+        label.replace(QLatin1Char('&'), QStringLiteral("&&"));
+        QAction* a = m_recentMenu->addAction(label);
+        a->setObjectName(QStringLiteral("recentAction_%1").arg(i++));
+        a->setData(path);
+        a->setToolTip(QDir::toNativeSeparators(path));
+        a->setEnabled(QFileInfo(path).isFile());  // a model that was moved or deleted stays visible but disabled
+        connect(a, &QAction::triggered, this, [this, path]() { openRecent(path); });
+    }
+    m_recentMenu->addSeparator();
+    m_actClearRecent->setEnabled(!list.isEmpty());
+    m_recentMenu->addAction(m_actClearRecent);
+}
+
+void MainWindow::addRecent(const QString& path) {
+    if (!m_settings || path.isEmpty()) return;
+    QStringList list = recentModels();
+    const QString norm = RenderJob::normalizedPath(path);
+    for (int i = list.size() - 1; i >= 0; --i)
+        if (RenderJob::normalizedPath(list[i]) == norm) list.removeAt(i);
+    list.prepend(path);
+    while (list.size() > kMaxRecent) list.removeLast();
+    m_settings->setValue(QStringLiteral("recent/models"), list);
+    rebuildRecentMenu();
+}
+
+void MainWindow::openRecent(const QString& path) {
+    if (!QFileInfo(path).isFile()) {
+        QStringList list = recentModels();
+        list.removeAll(path);
+        if (m_settings) m_settings->setValue(QStringLiteral("recent/models"), list);
+        rebuildRecentMenu();
+        setStatus(QStringLiteral("Файл не найден: %1").arg(QDir::toNativeSeparators(path)));
+        return;
+    }
+    loadModel(path);
+}
+
+void MainWindow::clearRecent() {
+    if (m_settings) m_settings->remove(QStringLiteral("recent/models"));
+    rebuildRecentMenu();
+}
+
+void MainWindow::openOutputFolder() {
+    if (m_outputDir.isEmpty() || !QFileInfo(m_outputDir).isDir()) {
+        setStatus(QStringLiteral("Папка для рендеров не выбрана или не существует."));
+        return;
+    }
+    QDesktopServices::openUrl(QUrl::fromLocalFile(m_outputDir));
+}
+
+QString MainWindow::quickStartText() {
+    return QStringLiteral(
+        "1. Откройте модель (кнопка «Открыть модель…» или перетащите файл в окно).\n"
+        "2. Выберите, где у модели верх и куда смотрит фронт.\n"
+        "3. Отметьте нужные виды (спереди, сбоку, сзади, сверху, снизу, под углом).\n"
+        "4. Выберите папку для рендеров.\n"
+        "5. Нажмите «Сохранить рендеры».");
+}
+
+QString MainWindow::aboutText() const {
+    QString version = QCoreApplication::applicationVersion();
+    if (version.isEmpty()) version = QStringLiteral("—");
+    QString f3d = m_f3dVersionLabel ? m_f3dVersionLabel->text() : QString();
+    if (f3d.isEmpty()) f3d = QStringLiteral("не определена");
+    return QStringLiteral("Model Shots\nВерсия: %1\nF3D: %2\nQt: %3\n\nИспользует Qt (LGPLv3) и F3D (BSD-3-Clause)")
+        .arg(version, f3d, QString::fromLatin1(qVersion()));
+}
+
+void MainWindow::showHelp() {
+    if (!kHelpUrl.isEmpty() && QDesktopServices::openUrl(QUrl(kHelpUrl))) return;
+    const QDir app(QCoreApplication::applicationDirPath());
+    for (const QString& name : {QStringLiteral("QUICK_START.html"), QStringLiteral("README.txt")}) {
+        if (app.exists(name)) {
+            QDesktopServices::openUrl(QUrl::fromLocalFile(app.filePath(name)));
+            return;
+        }
+    }
+    QMessageBox::information(this, QStringLiteral("Быстрый старт"), quickStartText());
+}
+
+void MainWindow::resetSettings() {
+    if (m_busy) return;
+    const bool confirmed =
+        m_resetConfirmer
+            ? m_resetConfirmer()
+            : QMessageBox::question(this, QStringLiteral("Сбросить настройки"),
+                                    QStringLiteral("Сбросить все настройки (папку рендеров, путь к F3D, выбранные "
+                                                   "виды, ориентации, список недавних моделей)?"),
+                                    QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes;
+    if (!confirmed) return;
+
+    // A camera taken from a viewer belongs to the old configuration (the snap setting is reset below).
+    clearPreviewFrame();
+    endViewerGeneration();
+
+    // Bring the widgets back to their defaults first (some of these write to the settings) ...
+    m_outputDir.clear();
+    m_outputDirEdit->clear();
+    m_outputDirEdit->setToolTip(QString());
+    for (QCheckBox* cb : m_viewChecks) cb->setChecked(true);
+    m_snapCheck->setChecked(true);
+    applyOrientation(defaultOrientation(QFileInfo(m_modelPath).suffix().toLower().isEmpty()
+                                            ? QStringLiteral("stl")
+                                            : QFileInfo(m_modelPath).suffix().toLower()));
+    setF3dPath(locateF3d(QString(), QCoreApplication::applicationDirPath()));
+    // ... then wipe the stored values so that nothing of the old configuration survives.
+    if (m_settings) {
+        m_settings->clear();
+        m_settings->sync();
+    }
+    rebuildRecentMenu();
+    updateControls();
+    setStatus(QStringLiteral("Настройки сброшены."));
 }
 
 void MainWindow::setStatus(const QString& text) { m_statusLabel->setText(text); }
@@ -518,11 +761,24 @@ void MainWindow::updateControls() {
                                                       m_viewButton, m_f3dBrowseButton, m_outputBrowseButton})
         w->setEnabled(!m_busy);
     for (QCheckBox* cb : m_viewChecks) cb->setEnabled(!m_busy);
+    m_siblingButton->setEnabled(!m_busy);  // opening the sibling changes the model like "Open"
     m_upCombo->setEnabled(!m_busy && axis);
     m_frontCombo->setEnabled(!m_busy && axis);
     m_saveButton->setEnabled(!m_busy && !selectedViews().isEmpty());
     m_cancelButton->setEnabled(m_busy);
     m_cancelButton->setVisible(m_busy);
+
+    // Menu actions follow the matching buttons.
+    if (m_actOpen) {
+        m_actOpen->setEnabled(m_openButton->isEnabled());
+        m_actChooseDir->setEnabled(m_outputBrowseButton->isEnabled());
+        m_actSave->setEnabled(m_saveButton->isEnabled());
+        m_actView->setEnabled(m_viewButton->isEnabled());
+        m_actF3d->setEnabled(m_f3dBrowseButton->isEnabled());
+        m_actReset->setEnabled(!m_busy);
+        m_recentMenu->setEnabled(!m_busy);
+        m_actOpenDir->setEnabled(!m_outputDir.isEmpty() && QFileInfo(m_outputDir).isDir());
+    }
 }
 
 QList<View> MainWindow::selectedViews() const {
@@ -684,7 +940,7 @@ bool MainWindow::loadModel(const QString& path) {
     }
     const QFileInfo fi(path);
     if (!fi.isFile() || !isModelSuffix(path)) {
-        setStatus(QStringLiteral("Перетащите один файл 3D-модели (STL, OBJ, PLY, GLB, 3MF, STEP…)"));
+        setStatus(QStringLiteral("Перетащите один файл 3D-модели (STL, OBJ, PLY, GLB, 3MF, USDZ, STEP…)"));
         return false;
     }
     m_modelPath = fi.absoluteFilePath();
@@ -694,6 +950,16 @@ bool MainWindow::loadModel(const QString& path) {
                                   .arg(QDir::toNativeSeparators(fi.absolutePath()),
                                        sizeText(fi.size()), materialHint(path)));
     m_modelInfoLabel->setToolTip(QDir::toNativeSeparators(m_modelPath));
+    const QString objHint =
+        fi.suffix().compare(QStringLiteral("obj"), Qt::CaseInsensitive) == 0 ? objMaterialHint(m_modelPath)
+                                                                              : QString();
+    m_modelHintLabel->setText(objHint);
+    m_modelHintLabel->setVisible(!objHint.isEmpty());
+    if (!objHint.isEmpty())
+        m_logView->appendPlainText(QStringLiteral("[%1] %2")
+                                       .arg(QTime::currentTime().toString(QStringLiteral("HH:mm:ss")), objHint));
+
+    updateSiblingHint();
 
     // A camera taken from the viewer belongs to the previous model.
     clearPreviewFrame();
@@ -714,7 +980,24 @@ bool MainWindow::loadModel(const QString& path) {
     }
     applyOrientation(o);
     setStatus(QStringLiteral("Модель загружена: %1").arg(fi.fileName()));
+    addRecent(m_modelPath);
     return true;
+}
+
+void MainWindow::updateSiblingHint() {
+    m_siblingPath = colourSiblingFor(m_modelPath);
+    const bool show = !m_siblingPath.isEmpty();
+    if (show) {
+        const QString name = QFileInfo(m_siblingPath).fileName();
+        m_siblingLabel->setText(QStringLiteral("Рядом есть %1 — в нём могут быть цвета.").arg(name));
+        m_siblingButton->setText(QStringLiteral("Открыть %1").arg(name));
+        m_siblingButton->setToolTip(QDir::toNativeSeparators(m_siblingPath));
+    } else {
+        m_siblingLabel->clear();
+        m_siblingButton->setText(QString());
+        m_siblingButton->setToolTip(QString());
+    }
+    m_siblingBox->setVisible(show);
 }
 
 QString MainWindow::singleModelFromMime(const QMimeData* mime) {
@@ -732,7 +1015,7 @@ void MainWindow::dragEnterEvent(QDragEnterEvent* event) {
         setProp(m_dropZone, "hover", true);
     } else {
         event->ignore();
-        setStatus(QStringLiteral("Перетащите один файл 3D-модели (STL, OBJ, PLY, GLB, 3MF, STEP…)"));
+        setStatus(QStringLiteral("Перетащите один файл 3D-модели (STL, OBJ, PLY, GLB, 3MF, USDZ, STEP…)"));
     }
 }
 
@@ -746,7 +1029,7 @@ void MainWindow::dropEvent(QDropEvent* event) {
     const QString path = singleModelFromMime(event->mimeData());
     if (path.isEmpty()) {
         event->ignore();
-        setStatus(QStringLiteral("Перетащите один файл 3D-модели (STL, OBJ, PLY, GLB, 3MF, STEP…)"));
+        setStatus(QStringLiteral("Перетащите один файл 3D-модели (STL, OBJ, PLY, GLB, 3MF, USDZ, STEP…)"));
         return;
     }
     if (loadModel(path)) event->acceptProposedAction();
@@ -778,6 +1061,7 @@ void MainWindow::setOutputDir(const QString& dir) {
     m_outputDirEdit->setCursorPosition(0);
     m_outputDirEdit->setToolTip(QDir::toNativeSeparators(dir));
     if (m_settings) m_settings->setValue(QStringLiteral("output/dir"), dir);
+    if (m_actOpenDir) m_actOpenDir->setEnabled(!dir.isEmpty() && QFileInfo(dir).isDir());
 }
 
 void MainWindow::setF3dPath(const QString& path) {

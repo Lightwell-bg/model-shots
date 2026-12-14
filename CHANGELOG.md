@@ -1,0 +1,16 @@
+# Changelog
+
+## 1.0.0 - 2026-12-14
+
+First public release.
+
+- Open a 3D model (STL, OBJ, PLY, GLB/GLTF, 3MF, FBX, DAE, USD/USDZ/USDA/USDC, STEP) by file dialog or drag and drop; coloured models keep their own colours, STL gets a neutral grey material.
+- Choose the front of the model by axes (up axis and front axis) or by rotating the model in the F3D 3D viewer and pressing Ctrl+Shift+S; optional snapping to the nearest model axes.
+- Save up to six 1080x1080 PNG views: front, side, back, top, bottom and three-quarter angle, with an orthographic camera, identical scale in all views and equal margins.
+- Safe saving: F3D renders to a temporary file, the PNG is validated, and the target is replaced atomically only after an overwrite confirmation; a failed render never damages an old file.
+- Hints for models without colours (single-material OBJ from Fusion) and a one-click button to open a coloured sibling file (USDZ, 3MF, GLB ...).
+- Menu bar with recent models, output folder shortcuts, log, settings reset and online help; settings are remembered in the Windows registry.
+- Render settings in `config.ini` (resolution, background, STL material, frame fill, anti-aliasing, timeout).
+- Windows release package: ZIP with Qt runtime, bundled F3D 4.0.1, `vc_redist.x64.exe`, licence files and a user README; app icon and Windows version information.
+- User installation guides in Russian and English (`docs/INSTALL.md`, `docs/INSTALL_EN.md`).
+- MIT licence, third-party notices (Qt LGPLv3, F3D BSD-3-Clause), GitHub Actions CI (build and tests).

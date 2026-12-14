@@ -26,7 +26,7 @@ class TestRealF3d : public QObject {
     // Case sub folders inside MODELSHOTS_KEEP_DIR; must match tools/run_real_checks.py CASES.
     static constexpr const char* kCases[] = {
         "a_stl_zup", "b_obj_yup", "c_stl_frontX", "d_stl_free", "e_stl_toponly", "f_ply",
-        "g_objmtl", "h_gltf", "i_3mf", "j_glb_transformed", "k_dae"};
+        "g_objmtl", "h_gltf", "i_3mf", "j_glb_transformed", "k_dae", "l_usda", "m_usdz"};
 
     struct Run {
         bool finished = false;
@@ -270,6 +270,47 @@ private slots:
         QVERIFY(tmod::writeObj(ref));
         verifyAllSaved(render(model, dir, {Axis::PosY, Axis::PosZ}));
         keep(QStringLiteral("k_dae"), model, dir, {ref});
+    }
+
+    // l: USD ASCII, one Mesh per box with constant primvars:displayColor, Y up, front +Z.
+    void usdaDisplayColors() {
+        QTemporaryDir tmp;
+        const QString dir = tmod::makeDir(tmp) + QStringLiteral("/l_usda");
+        QDir().mkpath(dir);
+        const QString model = dir + QStringLiteral("/asym_colors.usda");
+        const QString ref = dir + QStringLiteral("/asym_yup.obj");
+        QVERIFY(tmod::writeUsda(model));
+        QVERIFY(tmod::writeObj(ref));
+        verifyAllSaved(render(model, dir, {Axis::PosY, Axis::PosZ}));
+        keep(QStringLiteral("l_usda"), model, dir, {ref});
+    }
+
+    // m: the same model packed as USDZ (stored ZIP, 64-byte aligned first entry).
+    void usdzDisplayColors() {
+        QTemporaryDir tmp;
+        const QString dir = tmod::makeDir(tmp) + QStringLiteral("/m_usdz");
+        QDir().mkpath(dir);
+        const QString model = dir + QStringLiteral("/asym_colors.usdz");
+        const QString ref = dir + QStringLiteral("/asym_yup.obj");
+        QVERIFY(tmod::writeUsdz(model));
+        QVERIFY(tmod::writeObj(ref));
+        verifyAllSaved(render(model, dir, {Axis::PosY, Axis::PosZ}));
+        keep(QStringLiteral("m_usdz"), model, dir, {ref});
+    }
+
+    // Opt-in manual check of a real model: MODELSHOTS_USER_MODEL=<file> MODELSHOTS_USER_OUT=<dir>
+    // renders front + angle with the default orientation of the format into <dir>.
+    void userModelFrontAndAngle() {
+        const QString model = qEnvironmentVariable("MODELSHOTS_USER_MODEL");
+        const QString out = qEnvironmentVariable("MODELSHOTS_USER_OUT");
+        if (model.isEmpty() || out.isEmpty()) QSKIP("MODELSHOTS_USER_MODEL / MODELSHOTS_USER_OUT not set");
+        QVERIFY(QDir().mkpath(out));
+        const Run r = renderFrame(model, out,
+                                  frameFromOrientation(defaultOrientation(QFileInfo(model).suffix())),
+                                  {View::Front, View::Angle});
+        QVERIFY(r.finished);
+        for (const ViewResult& v : r.results)
+            QVERIFY2(v.status == Status::Saved, qPrintable(viewName(v.view) + ": " + v.message));
     }
 
     void brokenStlFails() {

@@ -280,7 +280,7 @@ QString RenderJob::preflight(const RenderRequest& r) {
     if (r.modelPath.isEmpty() || !model.isFile())
         return QStringLiteral("Файл модели не найден: %1").arg(QDir::toNativeSeparators(r.modelPath));
     if (!isSupportedModel(r.modelPath))
-        return QStringLiteral("Поддерживаются форматы: STL, OBJ, PLY, GLB, GLTF, 3MF, FBX, DAE, STEP.");
+        return QStringLiteral("Поддерживаются форматы: STL, OBJ, PLY, GLB, GLTF, 3MF, FBX, DAE, USD/USDZ, STEP.");
     if (r.views.isEmpty())
         return QStringLiteral("Не выбран ни один вид для рендера.");
     for (qsizetype i = 0; i < r.views.size(); ++i)
