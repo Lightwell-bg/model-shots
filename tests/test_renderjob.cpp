@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QSet>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -35,18 +36,30 @@ struct Fixture {
     }
     ~Fixture() {
         for (const char* n : {"FAKE_F3D_MODE", "FAKE_F3D_MODE_FRONT", "FAKE_F3D_MODE_SIDE",
-                              "FAKE_F3D_MODE_ANGLE", "FAKE_F3D_TOUCH", "FAKE_F3D_LOG"})
+                              "FAKE_F3D_MODE_BACK", "FAKE_F3D_MODE_TOP", "FAKE_F3D_MODE_BOTTOM",
+                              "FAKE_F3D_MODE_ANGLE", "FAKE_F3D_TOUCH", "FAKE_F3D_LOG",
+                              "FAKE_F3D_PROBE", "FAKE_F3D_PROBE_TRAILING"})
             qunsetenv(n);
     }
 
-    RenderRequest request(int timeoutSec = 120) const {
+    // All six views unless `views` is given.
+    RenderRequest request(int timeoutSec = 120, const QList<View>& views = {}) const {
         RenderRequest r;
         r.f3dPath = fakePath();
         r.modelPath = modelPath;
         r.outputDir = outDir;
-        r.orientation = {Axis::PosZ, Axis::NegY};
+        r.frame = frameFromOrientation({Axis::PosZ, Axis::NegY});
+        r.views = views.isEmpty() ? QList<View>(kAllViews.begin(), kAllViews.end()) : views;
         r.settings.timeoutSec = timeoutSec;
         return r;
+    }
+
+    // Result of one view (the results list only holds the selected views).
+    const ViewResult& resultOf(View v) const {
+        for (const ViewResult& r : results)
+            if (r.view == v) return r;
+        static const ViewResult none;
+        return none;
     }
 
     QString target(View v) const { return RenderJob::targetPath(modelPath, outDir, v); }
@@ -98,11 +111,12 @@ class TestRenderJob : public QObject {
     Q_OBJECT
 
 private slots:
-    void okSavesThreeViews() {
+    void okSavesSixViews() {
         Fixture f;
         QVERIFY(f.run(f.request()));
         QVERIFY(f.allSaved);
-        QCOMPARE(f.results.size(), 3);
+        QCOMPARE(f.results.size(), 6);
+        for (int i = 0; i < 6; ++i) QCOMPARE(f.results[i].view, kAllViews[size_t(i)]);
         for (const ViewResult& r : f.results) {
             QCOMPARE(r.status, Status::Saved);
             QVERIFY2(tmod::isPngOfSize(r.targetPath, 1080, 1080), qPrintable(r.targetPath));
@@ -112,11 +126,89 @@ private slots:
         // The Cyrillic model path reaches f3d as one argument.
         const QString expected = QFileInfo(f.modelPath).absoluteFilePath();
         const auto calls = f.loggedArgs();
-        QCOMPARE(calls.size(), 3);
+        QCOMPARE(calls.size(), 6);
         for (const QStringList& args : calls) {
             QCOMPARE(args.last(), expected);
             QVERIFY(args.contains(QStringLiteral("--resolution=1080,1080")));
         }
+        // Distinct fake colour per view proves each view got its own camera arguments.
+        QSet<QRgb> colours;
+        for (const ViewResult& r : f.results) colours.insert(QImage(r.targetPath).pixel(5, 5));
+        QCOMPARE(colours.size(), 6);
+    }
+
+    void subsetRendersOnlySelectedViews() {
+        Fixture f;
+        // Passed in reverse order: results still follow kAllViews order.
+        QVERIFY(f.run(f.request(120, {View::Top, View::Front})));
+        QVERIFY(f.allSaved);
+        QCOMPARE(f.results.size(), 2);
+        QCOMPARE(f.results[0].view, View::Front);
+        QCOMPARE(f.results[1].view, View::Top);
+        QCOMPARE(f.invocations(), 2);
+        QVERIFY(QFileInfo::exists(f.target(View::Front)));
+        QVERIFY(QFileInfo::exists(f.target(View::Top)));
+        for (View v : {View::Side, View::Back, View::Bottom, View::Angle})
+            QVERIFY(!QFileInfo::exists(f.target(v)));
+        QVERIFY(f.noLeftovers());
+    }
+
+    void subsetProgressTotalMatchesSelection() {
+        Fixture f;
+        RenderJob job(f.request(120, {View::Front, View::Back}));
+        QSignalSpy progress(&job, &RenderJob::progress);
+        QSignalSpy spy(&job, &RenderJob::finished);
+        job.start();
+        QVERIFY(spy.wait(60000));
+        QVERIFY(progress.count() > 0);
+        for (const QList<QVariant>& args : progress) QCOMPARE(args[1].toInt(), 2);
+        QCOMPARE(progress.last()[0].toInt(), 2);
+    }
+
+    void targetPathOverloads() {
+        Fixture f;
+        QCOMPARE(RenderJob::targetPaths(f.modelPath, f.outDir).size(), 6);
+        const QStringList two = RenderJob::targetPaths(f.modelPath, f.outDir, {View::Back, View::Top});
+        QCOMPARE(two.size(), 2);
+        QCOMPARE(two[0], f.target(View::Back));
+        QCOMPARE(two[1], f.target(View::Top));
+        QVERIFY(tmod::writeBytes(f.target(View::Top), "x"));
+        QVERIFY(tmod::writeBytes(f.target(View::Side), "x"));
+        QCOMPARE(RenderJob::existingTargets(f.modelPath, f.outDir).size(), 2);
+        QCOMPARE(RenderJob::existingTargets(f.modelPath, f.outDir, {View::Front, View::Top}),
+                 QStringList{f.target(View::Top)});
+        QVERIFY(RenderJob::existingTargets(f.modelPath, f.outDir, {View::Front}).isEmpty());
+    }
+
+    void preflightRejectsBadViewsAndFrame() {
+        Fixture f;
+        RenderRequest req = f.request();
+        QVERIFY(RenderJob::preflight(req).isEmpty());
+
+        req.views.clear();
+        QVERIFY2(RenderJob::preflight(req).contains(QStringLiteral("ни один вид")),
+                 qPrintable(RenderJob::preflight(req)));
+        QVERIFY(f.run(req));
+        QVERIFY(!f.allSaved);
+        QCOMPARE(f.invocations(), 0);
+
+        req = f.request();
+        req.views = {View::Front, View::Side, View::Front};
+        QVERIFY2(RenderJob::preflight(req).contains(QStringLiteral("дважды")),
+                 qPrintable(RenderJob::preflight(req)));
+        QVERIFY(f.run(req));
+        QVERIFY(!f.allSaved);
+        QCOMPARE(f.invocations(), 0);
+
+        req = f.request();
+        req.frame = {{0, 0, 1}, {0, 0, 1}};
+        QVERIFY(!RenderJob::preflight(req).isEmpty());
+        req.frame = {{0, 0, 2}, {1, 0, 0}};
+        QVERIFY(!RenderJob::preflight(req).isEmpty());
+        QVERIFY(f.run(req));
+        QVERIFY(!f.allSaved);
+        for (const ViewResult& r : f.results) QCOMPARE(r.status, Status::Failed);
+        QCOMPARE(f.invocations(), 0);
     }
 
     void braceInOutputDir() {
@@ -143,7 +235,7 @@ private slots:
             QVERIFY2(r.message.contains(QStringLiteral("boom")), qPrintable(r.message));
             QVERIFY(!QFileInfo::exists(r.targetPath));
         }
-        QCOMPARE(f.invocations(), 3);
+        QCOMPARE(f.invocations(), 6);
         QVERIFY(f.noLeftovers());
     }
 
@@ -152,9 +244,9 @@ private slots:
         qputenv("FAKE_F3D_MODE", "loadfail");
         QVERIFY(f.run(f.request()));
         QVERIFY(!f.allSaved);
+        QCOMPARE(f.results.size(), 6);
         QCOMPARE(f.results[0].status, Status::Failed);
-        QCOMPARE(f.results[1].status, Status::Skipped);
-        QCOMPARE(f.results[2].status, Status::Skipped);
+        for (int i = 1; i < 6; ++i) QCOMPARE(f.results[i].status, Status::Skipped);
         QCOMPARE(f.invocations(), 1);
     }
 
@@ -215,12 +307,26 @@ private slots:
         qputenv("FAKE_F3D_MODE_SIDE", "fail");
         QVERIFY(f.run(f.request()));
         QVERIFY(!f.allSaved);
-        QCOMPARE(f.results[0].status, Status::Saved);
-        QCOMPARE(f.results[1].status, Status::Failed);
-        QCOMPARE(f.results[2].status, Status::Saved);
+        for (View v : kAllViews)
+            QCOMPARE(f.resultOf(v).status, v == View::Side ? Status::Failed : Status::Saved);
         QVERIFY(QFileInfo::exists(f.target(View::Front)));
         QVERIFY(!QFileInfo::exists(f.target(View::Side)));
         QVERIFY(QFileInfo::exists(f.target(View::Angle)));
+    }
+
+    void partialFailureOfBackView() {
+        Fixture f;
+        qputenv("FAKE_F3D_MODE_BACK", "fail");
+        QVERIFY(f.run(f.request()));
+        QVERIFY(!f.allSaved);
+        QCOMPARE(f.invocations(), 6);
+        for (View v : kAllViews) {
+            QCOMPARE(f.resultOf(v).status, v == View::Back ? Status::Failed : Status::Saved);
+            QCOMPARE(QFileInfo::exists(f.target(v)), v != View::Back);
+        }
+        QVERIFY2(f.resultOf(View::Back).message.contains(QStringLiteral("boom")),
+                 qPrintable(f.resultOf(View::Back).message));
+        QVERIFY(f.noLeftovers());
     }
 
     void oldPngPreservedOnFailure_data() {
@@ -243,7 +349,7 @@ private slots:
         }
         RenderRequest req = f.request(timeoutSec);
         req.approvedOverwrite = f.approveExisting();
-        QCOMPARE(req.approvedOverwrite.size(), 3);
+        QCOMPARE(req.approvedOverwrite.size(), 6);
         qputenv("FAKE_F3D_MODE", mode);
         QVERIFY(f.run(req, 40000));
         QVERIFY(!f.allSaved);
@@ -266,9 +372,8 @@ private slots:
         Fixture f;
         QVERIFY(tmod::writeBytes(f.target(View::Side), "KEEP"));
         QVERIFY(f.run(f.request()));
-        QCOMPARE(f.results[0].status, Status::Saved);
-        QCOMPARE(f.results[1].status, Status::Conflict);
-        QCOMPARE(f.results[2].status, Status::Saved);
+        for (View v : kAllViews)
+            QCOMPARE(f.resultOf(v).status, v == View::Side ? Status::Conflict : Status::Saved);
         QCOMPARE(tmod::readAll(f.target(View::Side)), QByteArray("KEEP"));
     }
 
@@ -278,9 +383,8 @@ private slots:
         tmod::setEnv("FAKE_F3D_TOUCH", f.target(View::Angle));
         QVERIFY(f.run(f.request()));
         QVERIFY(!f.allSaved);
-        QCOMPARE(f.results[0].status, Status::Saved);
-        QCOMPARE(f.results[1].status, Status::Saved);
-        QCOMPARE(f.results[2].status, Status::Conflict);
+        for (View v : kAllViews)
+            QCOMPARE(f.resultOf(v).status, v == View::Angle ? Status::Conflict : Status::Saved);
         QCOMPARE(tmod::readAll(f.target(View::Angle)), QByteArray("intruder"));
         QVERIFY(f.noLeftovers());
     }
@@ -294,10 +398,10 @@ private slots:
             if (v == View::Angle) tmod::writeBytes(angle, "intruder");
         }));
         QVERIFY(!f.allSaved);
-        QCOMPARE(f.results[0].status, Status::Saved);
-        QCOMPARE(f.results[1].status, Status::Saved);
-        QCOMPARE(f.results[2].status, Status::Conflict);
-        QVERIFY2(f.results[2].message.contains(QStringLiteral("появился")), qPrintable(f.results[2].message));
+        for (View v : kAllViews)
+            QCOMPARE(f.resultOf(v).status, v == View::Angle ? Status::Conflict : Status::Saved);
+        QVERIFY2(f.resultOf(View::Angle).message.contains(QStringLiteral("появился")),
+                 qPrintable(f.resultOf(View::Angle).message));
         QCOMPARE(tmod::readAll(angle), QByteArray("intruder"));
         QVERIFY(f.noLeftovers());
     }
@@ -307,17 +411,41 @@ private slots:
         for (View v : kAllViews) QVERIFY(tmod::writeBytes(f.target(v), "OLD"));
         RenderRequest req = f.request();
         req.approvedOverwrite = f.approveExisting();
-        QCOMPARE(req.approvedOverwrite.size(), 3);
+        QCOMPARE(req.approvedOverwrite.size(), 6);
         const QString side = f.target(View::Side);
         QVERIFY(f.run(req, 60000, [side](View v) {
             if (v == View::Side) tmod::writeBytes(side, "SOMEONE-ELSE-WROTE-THIS");
         }));
         QVERIFY(!f.allSaved);
-        QCOMPARE(f.results[0].status, Status::Saved);
-        QCOMPARE(f.results[1].status, Status::Conflict);
-        QVERIFY2(f.results[1].message.contains(QStringLiteral("изменился")), qPrintable(f.results[1].message));
-        QCOMPARE(f.results[2].status, Status::Saved);
+        for (View v : kAllViews)
+            QCOMPARE(f.resultOf(v).status, v == View::Side ? Status::Conflict : Status::Saved);
+        QVERIFY2(f.resultOf(View::Side).message.contains(QStringLiteral("изменился")),
+                 qPrintable(f.resultOf(View::Side).message));
         QCOMPARE(tmod::readAll(side), QByteArray("SOMEONE-ELSE-WROTE-THIS"));
+        QVERIFY(f.noLeftovers());
+    }
+
+    void approvedChangedDuringWriteIsConflict() {
+        Fixture f;
+        for (View v : kAllViews) QVERIFY(tmod::writeBytes(f.target(v), "OLD"));
+        RenderRequest req = f.request();
+        req.approvedOverwrite = f.approveExisting();
+        const QString top = f.target(View::Top);
+        // Modified in the worker after the write, before the final re-check.
+        RenderJob job(req);
+        job.setBeforeCommitHook([top](View v) {
+            if (v == View::Top) tmod::writeBytes(top, "CHANGED-DURING-WRITE");
+        });
+        QSignalSpy spy(&job, &RenderJob::finished);
+        job.start();
+        QVERIFY(spy.count() > 0 || spy.wait(60000));
+        QVERIFY(!spy.first().first().toBool());
+        for (const ViewResult& r : job.results())
+            QCOMPARE(r.status, r.view == View::Top ? Status::Conflict : Status::Saved);
+        for (const ViewResult& r : job.results())
+            if (r.view == View::Top)
+                QVERIFY2(r.message.contains(QStringLiteral("во время записи")), qPrintable(r.message));
+        QCOMPARE(tmod::readAll(top), QByteArray("CHANGED-DURING-WRITE"));
         QVERIFY(f.noLeftovers());
     }
 
@@ -351,7 +479,8 @@ private slots:
         const QByteArray base = tmod::binaryStlBytes(tmod::modelTriangles());
         const QByteArray body = base.mid(84);
         constexpr quint32 kRepeat = 30000;
-        const quint32 count = kRepeat * 36u;
+        // Binary STL record = 50 bytes; use the real triangle count of the generated model.
+        const quint32 count = kRepeat * quint32(body.size() / 50);
         const QString big = f.tmp.filePath("big.stl");
         {
             QFile out(big);
@@ -365,14 +494,24 @@ private slots:
         req.modelPath = big;
         RenderJob job(req);
         QSignalSpy spy(&job, &RenderJob::finished);
+        bool reading = false;
+        connect(&job, &RenderJob::progress, this, [&reading](int, int, const QString& s) {
+            if (s.contains(QStringLiteral("Чтение модели"))) reading = true;
+        });
         QElapsedTimer t;
         t.start();
         job.start();
+        QVERIFY(reading);        // cancel only after reading has begun
+        QTest::qWait(50);
         job.cancel();
-        QVERIFY(spy.wait(10000));
+        QVERIFY(spy.count() > 0 || spy.wait(10000));
         QVERIFY2(t.elapsed() < 5000, qPrintable(QString::number(t.elapsed())));
         QVERIFY(!spy.first().first().toBool());
-        for (const ViewResult& r : job.results()) QCOMPARE(r.status, Status::Skipped);
+        for (const ViewResult& r : job.results()) {
+            QVERIFY(r.status != Status::Saved);
+            QCOMPARE(r.status, Status::Skipped);
+            QVERIFY2(r.message.contains(QStringLiteral("Отменено")), qPrintable(r.message));
+        }
         QCOMPARE(f.invocations(), 0);
     }
 
@@ -414,6 +553,83 @@ private slots:
         QVERIFY(f.noLeftovers());
     }
 
+    // ---- non-native formats: bounds come from an `f3d --no-render` probe ----
+
+    void probeThenRendersGlb() {
+        Fixture f;
+        f.modelPath = f.tmp.filePath(QStringLiteral("model.glb"));
+        QVERIFY(tmod::writeBytes(f.modelPath, "glb-bytes-are-irrelevant-for-the-fake"));
+        QVERIFY(f.run(f.request()));
+        QVERIFY(f.allSaved);
+        const QList<QStringList> calls = f.loggedArgs();
+        QCOMPARE(calls.size(), 7);  // 1 probe + 6 renders
+        QVERIFY(calls[0].contains(QStringLiteral("--no-render")));
+        QVERIFY(calls[0].contains(QStringLiteral("--verbose=debug")));
+        QCOMPARE(calls[0].last(), QFileInfo(f.modelPath).absoluteFilePath());
+        for (int i = 1; i < 7; ++i) QVERIFY(!calls[i].contains(QStringLiteral("--no-render")));
+        QVERIFY(f.noLeftovers());
+    }
+
+    void probeFailureFailsAllViewsWithoutRendering() {
+        Fixture f;
+        f.modelPath = f.tmp.filePath(QStringLiteral("model.3mf"));
+        QVERIFY(tmod::writeBytes(f.modelPath, "garbage"));
+        qputenv("FAKE_F3D_PROBE", "fail");
+        QVERIFY(f.run(f.request()));
+        QVERIFY(!f.allSaved);
+        QCOMPARE(f.results.size(), 6);
+        for (const ViewResult& r : f.results) {
+            QCOMPARE(r.status, Status::Failed);
+            QVERIFY2(r.message.contains(QStringLiteral("Модель не читается")), qPrintable(r.message));
+            QVERIFY2(r.message.contains(QStringLiteral("No files loaded")), qPrintable(r.message));
+        }
+        QCOMPARE(f.invocations(), 1);  // only the probe
+        QVERIFY(f.noLeftovers());
+    }
+
+    void probeHangTimesOut() {
+        Fixture f;
+        f.modelPath = f.tmp.filePath(QStringLiteral("model.ply"));
+        QVERIFY(tmod::writeBytes(f.modelPath, "ply"));
+        qputenv("FAKE_F3D_PROBE", "hang");
+        QVERIFY(f.run(f.request(2), 30000));
+        QVERIFY2(f.elapsedMs < 15000, qPrintable(QString::number(f.elapsedMs)));
+        for (const ViewResult& r : f.results) {
+            QCOMPARE(r.status, Status::Failed);
+            QVERIFY2(r.message.contains(QStringLiteral("не ответил")), qPrintable(r.message));
+        }
+        QCOMPARE(f.invocations(), 1);
+        QVERIFY(f.noLeftovers());
+    }
+
+    void cancelDuringProbe() {
+        Fixture f;
+        f.modelPath = f.tmp.filePath(QStringLiteral("model.gltf"));
+        QVERIFY(tmod::writeBytes(f.modelPath, "{}"));
+        qputenv("FAKE_F3D_PROBE", "hang");
+        RenderJob job(f.request());
+        QSignalSpy spy(&job, &RenderJob::finished);
+        QElapsedTimer t;
+        t.start();
+        job.start();
+        QTRY_VERIFY_WITH_TIMEOUT(f.invocations() >= 1, 10000);
+        job.cancel();
+        QVERIFY(spy.wait(10000));
+        QVERIFY2(t.elapsed() < 10000, qPrintable(QString::number(t.elapsed())));
+        QVERIFY(!spy.first().first().toBool());
+        for (const ViewResult& r : job.results()) QCOMPARE(r.status, Status::Skipped);
+        QCOMPARE(f.invocations(), 1);
+        QVERIFY(f.noLeftovers());
+    }
+
+    void unsupportedSuffixIsRejected() {
+        Fixture f;
+        f.modelPath = f.tmp.filePath(QStringLiteral("notes.txt"));
+        QVERIFY(tmod::writeBytes(f.modelPath, "hello"));
+        const QString err = RenderJob::preflight(f.request());
+        QVERIFY2(err.contains(QStringLiteral("Поддерживаются форматы")), qPrintable(err));
+    }
+
     void cancelDuringHang() {
         Fixture f;
         qputenv("FAKE_F3D_MODE", "hang");
@@ -430,6 +646,224 @@ private slots:
         QVERIFY(!spy.first().first().toBool());
         for (const ViewResult& r : job.results()) QCOMPARE(r.status, Status::Skipped);
         QCOMPARE(f.invocations(), 1);
+        QVERIFY(f.noLeftovers());
+    }
+
+    // ---- cancel during publication (hooks run in the worker thread) ----
+
+    void cancelInBeforePublishHookNewTarget() {
+        Fixture f;
+        RenderJob job(f.request());
+        job.setBeforePublishHook([&job](View v) {
+            if (v == View::Front)
+                QMetaObject::invokeMethod(&job, [&job]() { job.cancel(); }, Qt::BlockingQueuedConnection);
+        });
+        QSignalSpy spy(&job, &RenderJob::finished);
+        job.start();
+        QVERIFY(spy.count() > 0 || spy.wait(60000));
+        QVERIFY(!spy.first().first().toBool());
+        for (const ViewResult& r : job.results()) {
+            QCOMPARE(r.status, Status::Skipped);
+            QVERIFY2(r.message.contains(QStringLiteral("Отменено")), qPrintable(r.message));
+        }
+        for (View v : kAllViews) QVERIFY(!QFileInfo::exists(f.target(v)));
+        QVERIFY(f.noLeftovers());
+    }
+
+    void cancelInBeforePublishHookApprovedTarget() {
+        Fixture f;
+        for (View v : kAllViews) QVERIFY(tmod::writeBytes(f.target(v), "OLD"));
+        RenderRequest req = f.request();
+        req.approvedOverwrite = f.approveExisting();
+        RenderJob job(req);
+        job.setBeforePublishHook([&job](View v) {
+            if (v == View::Front)
+                QMetaObject::invokeMethod(&job, [&job]() { job.cancel(); }, Qt::BlockingQueuedConnection);
+        });
+        QSignalSpy spy(&job, &RenderJob::finished);
+        job.start();
+        QVERIFY(spy.count() > 0 || spy.wait(60000));
+        QVERIFY(!spy.first().first().toBool());
+        for (const ViewResult& r : job.results()) QCOMPARE(r.status, Status::Skipped);
+        for (View v : kAllViews) QCOMPARE(tmod::readAll(f.target(v)), QByteArray("OLD"));
+        QVERIFY(f.noLeftovers());
+    }
+
+    void cancelInBeforeCommitHookKeepsApprovedTarget() {
+        Fixture f;
+        for (View v : kAllViews) QVERIFY(tmod::writeBytes(f.target(v), "OLD"));
+        RenderRequest req = f.request();
+        req.approvedOverwrite = f.approveExisting();
+        RenderJob job(req);
+        job.setBeforeCommitHook([&job](View v) {
+            if (v == View::Front)
+                QMetaObject::invokeMethod(&job, [&job]() { job.cancel(); }, Qt::BlockingQueuedConnection);
+        });
+        QSignalSpy spy(&job, &RenderJob::finished);
+        job.start();
+        QVERIFY(spy.count() > 0 || spy.wait(60000));
+        QVERIFY(!spy.first().first().toBool());
+        for (const ViewResult& r : job.results()) QCOMPARE(r.status, Status::Skipped);
+        for (View v : kAllViews) QCOMPARE(tmod::readAll(f.target(v)), QByteArray("OLD"));
+        QVERIFY(f.noLeftovers());
+    }
+
+    // ---- cancel from a progress callback must not launch another process ----
+
+    void cancelFromFirstProgressNativeModel() {
+        Fixture f;
+        RenderJob job(f.request());
+        connect(&job, &RenderJob::progress, &job, [&job](int, int, const QString&) { job.cancel(); },
+                Qt::DirectConnection);
+        QSignalSpy spy(&job, &RenderJob::finished);
+        job.start();
+        QVERIFY(spy.count() > 0 || spy.wait(10000));
+        QVERIFY(!spy.first().first().toBool());
+        for (const ViewResult& r : job.results()) QCOMPARE(r.status, Status::Skipped);
+        QCOMPARE(f.invocations(), 0);
+    }
+
+    void cancelFromRenderProgressDoesNotLaunch() {
+        Fixture f;
+        RenderJob job(f.request());
+        connect(&job, &RenderJob::progress, &job,
+                [&job](int, int, const QString& s) {
+                    if (s.contains(QStringLiteral("Рендер 1 из"))) job.cancel();
+                },
+                Qt::DirectConnection);
+        QSignalSpy spy(&job, &RenderJob::finished);
+        job.start();
+        QVERIFY(spy.count() > 0 || spy.wait(10000));
+        QVERIFY(!spy.first().first().toBool());
+        for (const ViewResult& r : job.results()) QCOMPARE(r.status, Status::Skipped);
+        QCOMPARE(f.invocations(), 0);
+        QVERIFY(f.noLeftovers());
+    }
+
+    void cancelFromFirstProgressProbePath() {
+        Fixture f;
+        f.modelPath = f.tmp.filePath(QStringLiteral("model.glb"));
+        QVERIFY(tmod::writeBytes(f.modelPath, "glb"));
+        RenderJob job(f.request());
+        connect(&job, &RenderJob::progress, &job, [&job](int, int, const QString&) { job.cancel(); },
+                Qt::DirectConnection);
+        QSignalSpy spy(&job, &RenderJob::finished);
+        job.start();
+        QVERIFY(spy.count() > 0 || spy.wait(10000));
+        QVERIFY(!spy.first().first().toBool());
+        for (const ViewResult& r : job.results()) QCOMPARE(r.status, Status::Skipped);
+        QCOMPARE(f.invocations(), 0);  // neither the probe nor any render
+        QVERIFY(f.noLeftovers());
+    }
+
+    void cancelFromRenderProgressAfterProbe() {
+        Fixture f;
+        f.modelPath = f.tmp.filePath(QStringLiteral("model.glb"));
+        QVERIFY(tmod::writeBytes(f.modelPath, "glb"));
+        RenderJob job(f.request());
+        connect(&job, &RenderJob::progress, &job,
+                [&job](int, int, const QString& s) {
+                    if (s.contains(QStringLiteral("Рендер 1 из"))) job.cancel();
+                },
+                Qt::DirectConnection);
+        QSignalSpy spy(&job, &RenderJob::finished);
+        job.start();
+        QVERIFY(spy.count() > 0 || spy.wait(20000));
+        QVERIFY(!spy.first().first().toBool());
+        for (const ViewResult& r : job.results()) QCOMPARE(r.status, Status::Skipped);
+        QCOMPARE(f.invocations(), 1);  // only the probe
+    }
+
+    // ---- probe output handling ----
+
+    void probeWithLargeTrailingOutputSucceeds() {
+        Fixture f;
+        f.modelPath = f.tmp.filePath(QStringLiteral("model.glb"));
+        QVERIFY(tmod::writeBytes(f.modelPath, "glb"));
+        tmod::setEnv("FAKE_F3D_PROBE_TRAILING", QStringLiteral("3000000"));
+        QVERIFY(f.run(f.request(), 60000));
+        QVERIFY(f.allSaved);
+        QCOMPARE(f.invocations(), 7);
+        QVERIFY(f.noLeftovers());
+    }
+
+    void probeMalformedBoundsFails() {
+        Fixture f;
+        f.modelPath = f.tmp.filePath(QStringLiteral("model.glb"));
+        QVERIFY(tmod::writeBytes(f.modelPath, "glb"));
+        tmod::setEnv("FAKE_F3D_PROBE", QStringLiteral("malformed"));
+        QVERIFY(f.run(f.request()));
+        QVERIFY(!f.allSaved);
+        for (const ViewResult& r : f.results) {
+            QCOMPARE(r.status, Status::Failed);
+            QVERIFY2(r.message.contains(QStringLiteral("Модель не читается")), qPrintable(r.message));
+        }
+        QCOMPARE(f.invocations(), 1);
+    }
+
+    void probeCrashFails() {
+        Fixture f;
+        f.modelPath = f.tmp.filePath(QStringLiteral("model.glb"));
+        QVERIFY(tmod::writeBytes(f.modelPath, "glb"));
+        tmod::setEnv("FAKE_F3D_PROBE", QStringLiteral("crash"));
+        QVERIFY(f.run(f.request()));
+        QVERIFY(!f.allSaved);
+        for (const ViewResult& r : f.results) QCOMPARE(r.status, Status::Failed);
+        QCOMPARE(f.invocations(), 1);
+    }
+
+    void probeFailedToStartFails() {
+        Fixture f;
+        f.modelPath = f.tmp.filePath(QStringLiteral("model.glb"));
+        QVERIFY(tmod::writeBytes(f.modelPath, "glb"));
+        // The f3d file passes preflight and disappears right before the probe is launched
+        // (the first progress signal is emitted after preflight): QProcess FailedToStart.
+        const QString gone = f.tmp.filePath(QStringLiteral("f3d-gone.exe"));
+        QVERIFY(tmod::writeBytes(gone, "placeholder"));
+        RenderRequest req = f.request();
+        req.f3dPath = gone;
+        RenderJob job(req);
+        connect(&job, &RenderJob::progress, &job, [gone](int, int, const QString&) { QFile::remove(gone); },
+                Qt::DirectConnection);
+        QSignalSpy spy(&job, &RenderJob::finished);
+        job.start();
+        QVERIFY(spy.count() > 0 || spy.wait(20000));
+        f.results = job.results();
+        QVERIFY(!spy.first().first().toBool());
+        QVERIFY(!QFileInfo::exists(gone));
+        for (const ViewResult& r : f.results) {
+            QCOMPARE(r.status, Status::Failed);
+            QVERIFY2(r.message.contains(QStringLiteral("запустить")), qPrintable(r.message));
+        }
+        QVERIFY(f.noLeftovers());
+    }
+
+    void destroyJobWhileProbingIsFast() {
+        Fixture f;
+        f.modelPath = f.tmp.filePath(QStringLiteral("model.glb"));
+        QVERIFY(tmod::writeBytes(f.modelPath, "glb"));
+        tmod::setEnv("FAKE_F3D_PROBE", QStringLiteral("hang"));
+        auto job = std::make_unique<RenderJob>(f.request());
+        job->start();
+        QTRY_VERIFY_WITH_TIMEOUT(f.invocations() >= 1, 10000);
+        QElapsedTimer t;
+        t.start();
+        job.reset();  // destructor kills the probe process
+        QVERIFY2(t.elapsed() < 5000, qPrintable(QString::number(t.elapsed())));
+    }
+
+    void probeFailureKeepsApprovedPngs() {
+        Fixture f;
+        f.modelPath = f.tmp.filePath(QStringLiteral("model.glb"));
+        QVERIFY(tmod::writeBytes(f.modelPath, "glb"));
+        for (View v : kAllViews) QVERIFY(tmod::writeBytes(f.target(v), "OLD-" + viewName(v).toUtf8()));
+        RenderRequest req = f.request();
+        req.approvedOverwrite = f.approveExisting();
+        tmod::setEnv("FAKE_F3D_PROBE", QStringLiteral("fail"));
+        QVERIFY(f.run(req));
+        QVERIFY(!f.allSaved);
+        for (View v : kAllViews)
+            QCOMPARE(tmod::readAll(f.target(v)), "OLD-" + viewName(v).toUtf8());
         QVERIFY(f.noLeftovers());
     }
 };

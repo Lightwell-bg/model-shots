@@ -15,8 +15,12 @@ endif()
 add_library(modelshots_core STATIC
     src/ViewPresets.cpp
     src/ViewPresets.h
+    src/CameraState.cpp
+    src/CameraState.h
     src/ModelBounds.cpp
     src/ModelBounds.h
+    src/ModelFormats.cpp
+    src/ModelFormats.h
     src/RenderJob.cpp
     src/RenderJob.h
     src/AppConfig.cpp
@@ -25,6 +29,8 @@ add_library(modelshots_core STATIC
     src/F3dLocator.h
     src/MainWindow.cpp
     src/MainWindow.h
+    src/Theme.cpp
+    src/Theme.h
 )
 target_include_directories(modelshots_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(modelshots_core PUBLIC Qt6::Widgets Qt6::Concurrent)

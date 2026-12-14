@@ -2,7 +2,7 @@
 
 Russian version: [README_RU.md](README_RU.md) | Quick start (Russian): [docs/QUICK_START.md](docs/QUICK_START.md)
 
-Model Shots is a small Windows desktop app. You open an STL or OBJ model, check it in a 3D viewer, and save three product PNG images (1080x1080): front, side and angle (three-quarter) views. Rendering is done by the [F3D](https://f3d.app/) command-line tool; the app only prepares the camera, runs F3D and safely saves the results.
+Model Shots is a small Windows desktop app. You open a 3D model (STL, OBJ, PLY, GLB/GLTF, 3MF, FBX, DAE, STEP; coloured models are rendered in their own colours), check it in a 3D viewer, choose which way is "front" (by axes or simply by rotating the model in the preview), and save up to six product PNG images (1080x1080): front, side, back, top, bottom and angle (three-quarter) views. Rendering is done by the [F3D](https://f3d.app/) command-line tool; the app only prepares the camera, runs F3D and safely saves the results.
 
 ## Stack and verified versions
 
@@ -21,14 +21,17 @@ Model Shots is a small Windows desktop app. You open an STL or OBJ model, check 
 CMakeLists.txt, CMakePresets.json   build configuration (preset msvc-release)
 config.ini.example                  render settings template (copied next to the exe)
 src/                                application code
-  ViewPresets.*                     axes, camera math, F3D command lines
+  ViewPresets.*                     axes, camera math, six views, F3D command lines
+  CameraState.*                     reads the camera saved by the F3D viewer (Ctrl+Shift+S)
   ModelBounds.*                     model bounding box (STL/OBJ)
+  ModelFormats.*                    supported formats, material mode, bounds of other formats from F3D output
   RenderJob.*                       rendering, PNG validation, safe saving
   AppConfig.*                       config.ini loading
   F3dLocator.*                      f3d.exe lookup and version check
   MainWindow.*, main.cpp            user interface
+  Theme.*                           light theme (Fusion style + one stylesheet)
 tests/                              Qt tests, fake F3D, real F3D test
-tools/                              make_test_models.py, check_renders.py
+tools/                              make_test_models.py, check_renders.py, check_colors.py
 bin/package.ps1                     packaging script
 docs/QUICK_START.md                 quick start (Russian)
 ```
@@ -82,7 +85,7 @@ ctest --preset msvc-release
 .\build\msvc-release\ModelShots.exe
 ```
 
-`ctest` should report `100% tests passed, 0 tests failed out of 8`; without `MODELSHOTS_F3D` the two real-F3D tests are listed as skipped, never as passed (see Testing). The build runs `windeployqt` after linking (CMake option `MODELSHOTS_DEPLOY_ON_BUILD`, default ON), so `build\msvc-release\ModelShots.exe` starts from a plain PowerShell window without Qt on PATH. `config.ini` is copied next to `ModelShots.exe` on the first configure only and is never overwritten afterwards; edit it to change render settings.
+`ctest` should report `100% tests passed, 0 tests failed out of 9`; without `MODELSHOTS_F3D` the two real-F3D tests are listed as skipped, never as passed (see Testing). The build runs `windeployqt` after linking (CMake option `MODELSHOTS_DEPLOY_ON_BUILD`, default ON), so `build\msvc-release\ModelShots.exe` starts from a plain PowerShell window without Qt on PATH. `config.ini` is copied next to `ModelShots.exe` on the first configure only and is never overwritten afterwards; edit it to change render settings.
 
 ## How to point the app to f3d.exe
 
@@ -95,41 +98,65 @@ The app looks for `f3d.exe` in this order:
 
 If nothing is found, click "Указать f3d.exe…" and choose `f3d.exe` (for example `D:\Tools\F3D\F3D-4.0.1-Windows-x86_64\bin\f3d.exe`). The path is remembered. The tested version is 4.0.1; with another version the app shows a warning.
 
-## User guide: open a model, look at it, save three PNGs
+## User guide: open a model, choose the front, save the PNGs
+
+The window has four numbered cards on the left and the result on the right (six thumbnails and a collapsed "Журнал" log).
 
 1. Start `ModelShots.exe`.
-2. Click "Открыть модель…" and choose an `.stl` or `.obj` file. Alternative: drag a single file into the window. The model name appears in the "Модель" box.
-3. Check "Верх модели" (which axis points up) and "Фронт смотрит в" (which axis the front of the model faces). The defaults are usually right (see "Views and axes"). The choice is remembered per file extension.
-4. Click "Открыть 3D-просмотр" to inspect the model in a separate F3D window. Rotate it with the mouse; close that window when done.
-5. Click "Выбрать папку…" and choose the folder where the PNGs go.
-6. Click "Сохранить рендеры". Wait for the status line; "Отменить" stops the export.
-7. If files with the same names already exist, a dialog lists them. "Перезаписать" replaces them, "Отмена" cancels the export and leaves them untouched.
-8. A result dialog lists every view with a check mark or a cross and the reason. Files are named `<model>_front.png`, `<model>_side.png`, `<model>_angle.png`.
+2. Card "1 Модель": click "Открыть модель…" and choose a model file (`.stl .obj .ply .glb .gltf .3mf .fbx .dae .stp .step`), or drag a single file anywhere into the window (the dashed frame "Перетащите 3D-модель сюда (STL, OBJ, PLY, GLB, 3MF, STEP…)" turns blue while you drag). The file name, its folder, size and a colour hint ("STL без цвета — нейтральный серый" or "Цвета и материалы из файла") appear below the frame.
+3. Card "2 Ракурс": choose what counts as the front of the model.
+   - "По осям" (default): set "Верх модели" (which axis points up) and "Фронт смотрит в" (which axis the front faces). The defaults are usually right (see "Views and axes"); the choice is remembered per file extension.
+   - "Как в 3D-просмотре": click "Открыть 3D-просмотр", rotate the model in the F3D window so that it looks the way the front should look, then press **Ctrl+Shift+S** in that window. The app picks the camera up within a moment, switches to this mode and shows "Ракурс получен: ..." in green. The F3D window can stay open: rotate and press Ctrl+Shift+S again to change the front. The viewer opens at the current front. Loading another model clears the received camera and returns to "По осям". If you start a save in this mode before a camera was received, the app asks you to rotate the model in F3D and press Ctrl+Shift+S first.
+   - Checkbox "Выровнять по ближайшей оси" (on by default, remembered): the received camera is rounded to the nearest model axes, so the images are straight even if the model was rotated slightly by hand. Switch it off to use the exact camera; toggling it re-calculates the front immediately.
+4. Card "3 Виды": tick the views to render (all six by default, remembered). The label shows "Выбрано N из 6"; with nothing ticked "Сохранить рендеры" is disabled.
+5. Card "4 Сохранение": click "Выбрать папку…" and choose the folder for the PNGs, then click "Сохранить рендеры". The thin progress bar and the status line show the progress; "Отменить" (visible only while rendering) stops the export.
+6. If files with the same names already exist (only the selected views are checked), a dialog lists them. "Перезаписать" replaces them, "Отмена" cancels the export and leaves them untouched.
+7. The right panel shows each saved image as a thumbnail (click it to open the PNG); a failed, skipped or conflicting view shows a red "✘" with a short reason (full text in the tooltip). A result dialog lists every view with a check mark or a cross. The button "▸ Журнал" expands the full log.
+8. At the bottom: the F3D version, the path to `f3d.exe` and the button "Указать f3d.exe…".
+
+Files are named `<model>_<view>.png`, see the table below.
 
 ## Views and axes
 
-- **U** ("Верх модели"): the model's up axis. +Z by default for STL, +Y for OBJ.
+- **U** ("Верх модели"): the model's up axis. +Z by default for STL, 3MF, PLY and STEP, +Y for OBJ, GLB/GLTF, FBX and DAE (see the table below).
 - **F** ("Фронт смотрит в"): the axis the front of the model faces; only axes perpendicular to U are offered. Defaults: -Y when U is +Z, +Z when U is +Y.
 - **R = U x F**: the model's right side as seen by a viewer standing in front of it.
 
-| View | Camera position |
-|---|---|
-| front | on axis F |
-| side | on axis R (view from the right side) |
-| angle | at `normalize(normalize(F + R) * cos25 + U * sin25)`: three-quarter from front-right, 25 degrees above |
+In "Как в 3D-просмотре" mode F and U come from the camera saved in F3D (F = direction from the focal point to the camera, U = view-up made perpendicular to F); with snapping both become the nearest axes.
 
-| Format | U (up) | F (front faces) |
+| View | File | Camera position |
 |---|---|---|
-| STL | +Z | -Y |
-| OBJ | +Y | +Z |
+| front ("Спереди") | `<model>_front.png` | on axis F |
+| side ("Сбоку (справа)") | `<model>_side.png` | on axis R (view from the right side) |
+| back ("Сзади") | `<model>_back.png` | opposite to F |
+| top ("Сверху") | `<model>_top.png` | above, along U; the model's back is at the top of the image |
+| bottom ("Снизу") | `<model>_bottom.png` | below, along -U; the model's front is at the top of the image |
+| angle ("Под углом ¾") | `<model>_angle.png` | at `normalize(normalize(F + R) * cos25 + U * sin25)`: three-quarter from front-right, 25 degrees above |
 
-Rendering parameters per view: orthographic camera, background `#F2F2F2`, FXAA; STL gets a neutral material (`#B8BCC2`, metallic 0, roughness 0.6), OBJ keeps its own `.mtl` materials.
+| Format | Colours from the file | U (up) | F (front faces) |
+|---|---|---|---|
+| STL | no, neutral grey | +Z | -Y |
+| PLY | yes, vertex colours | +Z | -Y |
+| OBJ | yes, via the `.mtl` next to the file | +Y | +Z |
+| GLB / GLTF | yes, materials of the file | +Y | +Z |
+| 3MF | yes, materials / colours of the file | +Z | -Y |
+| FBX | yes, materials of the file | +Y | +Z |
+| DAE | yes, materials of the file | +Y | +Z |
+| STEP / STP | yes, colours of the file | +Z | -Y |
+
+An OBJ needs its `.mtl` file (and any textures it references) in the same folder as the `.obj`, otherwise it is rendered without colours. The up axis is only a default: pick another one in the "Ракурс" card if the model comes out lying on its side.
+
+3MF colour note: colours from `<m:colorgroup>` are shown. Slicer files that only use `<basematerials>`, or per-triangle colours with just `p1` (without `p2`/`p3`), may render in one colour or with white gradients. This is a limitation of assimp inside F3D 4.0.1 and the app cannot fix it.
+
+Formats checked with real F3D renders (geometry and scale measured, colours checked where the format has them): STL, OBJ, OBJ + MTL, PLY, GLTF, GLB (including a root node transform: translation and scale), 3MF, DAE. FBX and STEP/STP are only accepted by the app (F3D can open them) and are NOT tested: there is no generator for test files in the repository.
+
+Rendering parameters per view: orthographic camera, background `#F2F2F2`, FXAA. STL has no colours, so it gets a neutral material (`#B8BCC2`, metallic 0, roughness 0.6). PLY is rendered with `--coloring-mode=direct` (vertex colours; F3D shows a PLY grey otherwise). All other formats keep the materials of the file. For formats the app cannot read itself (everything except STL/OBJ) the bounding box is taken from the output of `f3d --no-config --no-render --verbose=debug <model>` ("Scene bounding box: ..."); if F3D cannot load the model, all views fail with "Модель не читается".
 
 ## Same scale and margins
 
-All three views use one camera reset (looking along -F) and are rotated with `--camera-azimuth-angle 90` (side) / `45` (angle) and `--camera-elevation-angle 25` (angle). One shared zoom is used: `zoom = frame_fill * E_front / max(E_front, E_side, E_angle)`, where E is the larger side of the projected bounding box. So the scale is identical in all views and the largest view fills `frame_fill` (0.9) of the frame, leaving at least 5 % margin on each side.
+All views use one camera reset (looking along -F) and are rotated with `--camera-azimuth-angle` (side 90, back 180, angle 45) and `--camera-elevation-angle` (top +90, bottom -90, angle 25). One shared zoom is used: `zoom = frame_fill * E_front / max(E_v over the selected views)`, where E is the larger side of the projected bounding box. So the scale is identical in all selected views and the largest view fills `frame_fill` (0.9) of the frame, leaving at least 5 % margin on each side. The zoom depends on the set of selected views, so a subset may be scaled slightly differently from the full set.
 
-Measured with `tools/check_renders.py`: the scale differs by at most 0.14 % between views for STL +Z/-Y, OBJ +Y/+Z and STL +Z/+X.
+Measured with `tools/check_renders.py` (all six views, `--views=front,side,back,top,bottom,angle`): the scale agrees between views within the 1 % tolerance of the check for STL +Z/-Y, OBJ +Y/+Z and STL +Z/+X (an earlier three-view measurement gave at most 0.14 %).
 
 ## Error handling
 
@@ -189,10 +216,10 @@ $env:MODELSHOTS_F3D='D:\Tools\F3D\F3D-4.0.1-Windows-x86_64\bin\f3d.exe'
 ctest --preset msvc-release -R "test_real_f3d|check_real_renders"
 ```
 
-`test_real_f3d` renders three models and keeps the results in `build\msvc-release\real_renders`; `check_real_renders` then runs `tools\check_renders.py` on them (a_stl_zup +Z/-Y, b_obj_yup +Y/+Z, c_stl_frontX +Z/+X) and passes only if all three PASS. To measure a single case by hand: `python tools\check_renders.py MODEL --up=+Z --front=-Y --dir DIR --stem NAME`; test models can be generated with `python tools\make_test_models.py D:\temp\models`.
+`test_real_f3d` renders eleven models (six views each, except one top-only case) and keeps the results in `build\msvc-release\real_renders`; `check_real_renders` then runs `tools\check_renders.py` on them (a_stl_zup +Z/-Y, b_obj_yup +Y/+Z, c_stl_frontX +Z/+X, d_stl_free, e_stl_toponly, and the coloured f_ply +Z/-Y, g_objmtl +Y/+Z, h_gltf +Y/+Z, i_3mf +Z/-Y, j_glb_transformed +Y/+Z with a node transform, k_dae +Y/+Z) and passes only if all PASS. Every run recreates the case folders and writes `manifest.json` (run id + completed cases); with `MODELSHOTS_F3D` set, a missing manifest, case or PNG is a FAIL, never a skip. For the coloured models it also runs `tools\check_colors.py` (Pillow) on the front and angle PNGs: every expected colour (red pole, green tower, blue base) must cover at least 0.3 % of the image by hue (+-15 degrees, saturation above 0.25). The grey STL cases are never judged by colour. To measure a single case by hand: `python tools\check_renders.py MODEL --up=+Z --front=-Y --dir DIR --stem NAME --views=front,side,back,top,bottom,angle` (without `--views` only front, side and angle are checked); test models can be generated with `python tools\make_test_models.py D:\temp\models`.
 
 ## Verification status
 
-- Built and tested on Windows 11 (dev machine): ctest 7/7, real F3D renders measured.
+- Built and tested on Windows 11 (dev machine): ctest 10/10 with real F3D (8 passed + 2 skipped without `MODELSHOTS_F3D`), real F3D renders measured. The UI tests run offscreen with a fake `f3d.exe`; set `MODELSHOTS_SCREENSHOT=<file.png>` to make `test_mainwindow` save a screenshot of the finished window.
 - Windows 10 is NOT verified until a real run on Windows 10 (Qt 6.8 officially supports Windows 10 1809+, but this was not run).
-- Not automated (manual check left): the real file dialog and mouse rotation in the F3D window.
+- Not automated (manual check left): the real file dialog, mouse rotation in the F3D window and pressing Ctrl+Shift+S there (tests feed a statefile of the documented format instead).

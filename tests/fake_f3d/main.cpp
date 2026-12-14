@@ -58,16 +58,54 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    // Bounds probe (`--no-render --verbose=debug <model>`): FAKE_F3D_PROBE=fail|hang|ok.
+    if (args.contains(QStringLiteral("--no-render"))) {
+        const QString probe = envOr("FAKE_F3D_PROBE", QStringLiteral("ok"));
+        if (probe == QStringLiteral("fail")) {
+            say("No files loaded, no rendering performed\n");
+            return 1;
+        }
+        if (probe == QStringLiteral("hang")) {
+            QThread::sleep(600);
+            return 0;
+        }
+        if (probe == QStringLiteral("crash")) std::abort();
+        if (probe == QStringLiteral("malformed")) {
+            say("[debug] loading\nScene bounding box: not numbers here\n");
+            return 0;
+        }
+        // UTF-8 bytes of the real F3D line (U+2264 "less or equal").
+        say("[debug] loading\nScene bounding box: 0 \xE2\x89\xA4 x \xE2\x89\xA4 60, "
+            "0 \xE2\x89\xA4 y \xE2\x89\xA4 30, 0 \xE2\x89\xA4 z \xE2\x89\xA4 80\n");
+        // Optional noise after the bounds line: FAKE_F3D_PROBE_TRAILING=<bytes>, in small chunks.
+        const qint64 trailing = envOr("FAKE_F3D_PROBE_TRAILING", QStringLiteral("0")).toLongLong();
+        static const char kNoise[] = "[debug] noise noise noise noise noise noise noise noise\n";
+        for (qint64 sent = 0; sent < trailing; sent += int(sizeof(kNoise) - 1))
+            say(kNoise);
+        return 0;
+    }
+
     const QString output = argValue(args, QStringLiteral("--output="));
-    const QString az = argValue(args, QStringLiteral("--camera-azimuth-angle="));
+    const double az = argValue(args, QStringLiteral("--camera-azimuth-angle=")).toDouble();
+    const double el = argValue(args, QStringLiteral("--camera-elevation-angle=")).toDouble();
+    // View detection from the camera rotation (mirrors ms::azimuthDeg / elevationDeg).
     QString view = QStringLiteral("FRONT");
     QRgb colour = qRgb(200, 40, 40);
-    if (az == QStringLiteral("90")) {
-        view = QStringLiteral("SIDE");
-        colour = qRgb(40, 200, 40);
-    } else if (az == QStringLiteral("45")) {
+    if (el == 90.0) {
+        view = QStringLiteral("TOP");
+        colour = qRgb(200, 200, 40);
+    } else if (el == -90.0) {
+        view = QStringLiteral("BOTTOM");
+        colour = qRgb(40, 200, 200);
+    } else if (az == 45.0 && el == 25.0) {
         view = QStringLiteral("ANGLE");
         colour = qRgb(40, 40, 200);
+    } else if (az == 90.0) {
+        view = QStringLiteral("SIDE");
+        colour = qRgb(40, 200, 40);
+    } else if (az == 180.0) {
+        view = QStringLiteral("BACK");
+        colour = qRgb(200, 40, 200);
     }
     QString mode = envOr(("FAKE_F3D_MODE_" + view.toStdString()).c_str());
     if (mode.isEmpty()) mode = envOr("FAKE_F3D_MODE", QStringLiteral("ok"));

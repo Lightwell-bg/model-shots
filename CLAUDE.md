@@ -236,6 +236,13 @@ no invented placeholders, and end with a verification command.
 - F3D expands {template} variables inside `--output` paths (even folder names): F3D must only ever write to a brace-free staging path.
 - Test executables live in build/<preset>/tests/bin, never next to ModelShots.exe: POST_BUILD windeployqt puts a trimmed Qt (only qwindows) there, and a test in that folder loads the deployed Qt6Core.dll and fails with "no Qt platform plugin". Qt logs go to OutputDebugString without a console: use QT_FORCE_STDERR_LOGGING=1 with QT_DEBUG_PLUGINS=1 to diagnose.
 - windeployqt ships vc_redist.x64.exe, not the MSVC DLLs: the user must install it once on a clean machine (documented in README/QUICK_START).
+- Six views (front, side=right, back, top, bottom, angle) are rotations of one Frame {F, U}: top shows the model's back at the image top, bottom shows its front at the top. Test model base is L-shaped so top/bottom mirroring is measurable.
+- Preview front: viewer gets a per-generation brace-free `--statefile-filename`; Ctrl+Shift+S writes camera JSON; a state is applied only for the current generation and the current model ("files" list). Synthetic SendKeys don't reach F3D from the agent session; verify with `--interaction-test-play` (VTK StreamVersion 1.2 KeyPressEvent, modifiers 3 = Ctrl+Shift).
+- Overwrite stamps are taken BEFORE the confirmation dialog and re-checked after the QSaveFile write, right before commit().
+- Don't put Cyrillic inside raw string literals in files that moc parses (moc silently emits an empty .moc → link errors).
+- Colours come from the file (user decision "Цвета из файла"): STL → neutral grey material; PLY → --coloring-mode=direct; others as-is. 3MF via assimp needs per-triangle colorgroup p1,p2,p3 (only p1 → white gradients); <basematerials> is ignored.
+- Non-STL/OBJ bounds come from an F3D `--no-render` probe: parse its output incrementally (line buffer in bytes), never from a bounded tail; cancel is re-checked after every progress emit and inside publication (before rename/commit).
+- Real-render checks: fresh per-case folders + manifest.json per run; with MODELSHOTS_F3D set, missing artifacts FAIL (77 only when F3D is absent).
 - The main scenario is verified by a Qt GUI test (drop → «Сохранить рендеры» → 3 files with fake_f3d) and real renders through the same RenderJob (test_real_f3d) — not by screenshots or a separate CLI mode.
 
 <!-- Project-specific rules belong here and survive template updates. -->

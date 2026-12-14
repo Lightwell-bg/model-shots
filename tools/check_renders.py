@@ -16,7 +16,8 @@ For every view (front, side, angle) the script:
 Scale must agree across the three views within --tol.
 
 Usage:
-  python check_renders.py MODEL --up +Z --front -Y --dir OUT --stem NAME
+  python check_renders.py MODEL --up=+Z --front=-Y --dir OUT --stem NAME [--views=front,top,...]
+  (--up/--front also accept vectors "x,y,z"; front = direction towards the front viewer)
                           [--res 1080] [--margin 0.05] [--tol 0.01]
 Exit code 0 when every check passes, 1 otherwise.
 """
@@ -58,24 +59,44 @@ def norm(a):
     return scale(a, 1.0 / length)
 
 
-def view_bases(up, front):
-    """Return {view: (camera_position_dir, screen_right, screen_up)}."""
-    u = AXES[up]
-    f = AXES[front]
+def parse_dir(text):
+    """'+Z' style axis label or 'x,y,z' vector -> unit vector."""
+    if text in AXES:
+        return AXES[text]
+    parts = [float(p) for p in text.split(",")]
+    if len(parts) != 3:
+        raise ValueError("direction must be an axis like +Z or x,y,z: %r" % text)
+    return norm(tuple(parts))
+
+
+# (azimuth about U, elevation towards U) per view, degrees.
+VIEW_ROTATIONS = {
+    "front": (0, 0), "side": (90, 0), "back": (180, 0),
+    "top": (0, 90), "bottom": (0, -90), "angle": (45, ELEVATION_DEG),
+}
+
+
+def view_bases(up, front, views):
+    """Return {view: (camera_position_dir, screen_right, screen_up)}.
+
+    Independent of the app: position/up are obtained from closed-form expressions,
+    not by rotating vectors.  U = up, F = front, R = U x F.
+      azimuth a: p = F cos a + R sin a, image up = U
+      elevation e: p' = p cos e + U sin e, image up' = U cos e - p sin e
+    """
+    f = parse_dir(front)
+    u = parse_dir(up)
+    u = norm(add(u, scale(f, -dot(u, f))))  # up made orthogonal to front (as the app does)
     r = cross(u, f)
-    el = math.radians(ELEVATION_DEG)
-    h = norm(add(f, r))
-    positions = {
-        "front": f,
-        "side": r,
-        "angle": norm(add(scale(h, math.cos(el)), scale(u, math.sin(el)))),
-    }
     bases = {}
-    for name, p in positions.items():
-        # Camera looks along -p; screen right = (-p) x up_ortho, screen up = orthogonalized U.
-        up_ortho = norm(add(u, scale(p, -dot(u, p))))
-        right = cross(scale(p, -1), up_ortho)
-        bases[name] = (p, right, up_ortho)
+    for name in views:
+        az, el = (math.radians(x) for x in VIEW_ROTATIONS[name])
+        p = add(scale(f, math.cos(az)), scale(r, math.sin(az)))
+        up_img = add(scale(u, math.cos(el)), scale(p, -math.sin(el)))
+        p = add(scale(p, math.cos(el)), scale(u, math.sin(el)))
+        p, up_img = norm(p), norm(up_img)
+        right = cross(scale(p, -1), up_img)
+        bases[name] = (p, right, up_img)
     return bases
 
 
@@ -109,22 +130,22 @@ def silhouette(img, threshold=24):
     bg = img.getpixel((0, 0))
     px = img.load()
     xs, ys = [], []
-    top_y = None
-    top_xs = []
+    rows = {}
     for y in range(h):
         for x in range(w):
             c = px[x, y]
             if max(abs(c[0] - bg[0]), abs(c[1] - bg[1]), abs(c[2] - bg[2])) > threshold:
                 xs.append(x)
                 ys.append(y)
-                if top_y is None or y == top_y:
-                    top_y = y
-                    top_xs.append(x)
+                rows.setdefault(y, []).append(x)
     if not xs:
         return None
+    top_row, bottom_row = rows[min(ys)], rows[max(ys)]
     return {
         "x0": min(xs), "x1": max(xs), "y0": min(ys), "y1": max(ys),
-        "top_x": sum(top_xs) / len(top_xs),
+        # Midpoint of the extent of the topmost / bottommost silhouette row.
+        "top_x": (min(top_row) + max(top_row)) / 2.0,
+        "bottom_x": (min(bottom_row) + max(bottom_row)) / 2.0,
         "w": w, "h": h,
     }
 
@@ -139,13 +160,16 @@ def main():
     ap.add_argument("--res", type=int, default=1080)
     ap.add_argument("--margin", type=float, default=0.05)
     ap.add_argument("--tol", type=float, default=0.01)
+    ap.add_argument("--views", default="front,side,angle",
+                    help="comma list of: " + ",".join(VIEW_ROTATIONS))
     args = ap.parse_args()
 
+    views = [v.strip() for v in args.views.split(",") if v.strip()]
+    for v in views:
+        if v not in VIEW_ROTATIONS:
+            ap.error("unknown view %s" % v)
     verts = read_vertices(args.model)
-    bases = view_bases(args.up, args.front)
-    u = AXES[args.up]
-    top_h = max(dot(v, u) for v in verts)
-    top_pts = [v for v in verts if dot(v, u) > top_h - 1e-6]
+    bases = view_bases(args.up, args.front, views)
     ok = True
     scales = {}
     print("view   size       scale_x  scale_y  L_px    L_pred_units  margin_min  mirror(pred/meas)")
@@ -174,18 +198,27 @@ def main():
         sx, sy = mw / pw, mh / ph
         scales[name] = (sx + sy) / 2
         margin = min(s["x0"], s["y0"], s["w"] - 1 - s["x1"], s["h"] - 1 - s["y1"]) / s["w"]
-        pred_top = (sum(dot(v, right) for v in top_pts) / len(top_pts) - min(px_)) / pw
+        # Mirror check: midpoint (screen x) of the topmost and of the bottommost model edge
+        # of THIS view, predicted from the vertices and measured on the silhouette.
+        # The test model is asymmetric so that at least one of them is off-centre per view.
+        def pred_mid(level):
+            pts = [x for x, y in zip(px_, py_) if abs(y - level) < 1e-6]
+            return ((min(pts) + max(pts)) / 2.0 - min(px_)) / pw
+
+        pred_top, pred_bot = pred_mid(max(py_)), pred_mid(min(py_))
         meas_top = (s["top_x"] - s["x0"]) / mw
-        mirror_ok = abs(pred_top - meas_top) < 0.04
+        meas_bot = (s["bottom_x"] - s["x0"]) / mw
+        mirror_ok = abs(pred_top - meas_top) < 0.04 and abs(pred_bot - meas_bot) < 0.04
         aspect_ok = abs(sx - sy) / max(sx, sy) < args.tol * 1.5
         margin_ok = margin >= args.margin
-        print("%-6s %dx%d  %7.3f  %7.3f  %5d   %8.2f      %6.1f%%     %.3f/%.3f %s%s%s" % (
+        print("%-6s %dx%d  %7.3f  %7.3f  %5d   %8.2f      %6.1f%%     top %.3f/%.3f bottom %.3f/%.3f%s%s%s" % (
             name, img.size[0], img.size[1], sx, sy, mh, ph, margin * 100, pred_top, meas_top,
+            pred_bot, meas_bot,
             "" if mirror_ok else " MIRROR-FAIL", "" if aspect_ok else " ASPECT-FAIL",
             "" if margin_ok else " MARGIN-FAIL"))
         ok = ok and mirror_ok and aspect_ok and margin_ok
-    if len(scales) == 3:
-        ref = scales["front"]
+    if len(scales) == len(views) and views:
+        ref = scales[views[0]]
         spread = max(abs(v - ref) / ref for v in scales.values())
         same = spread <= args.tol
         print("scale spread across views: %.2f%% (tol %.1f%%) %s" % (spread * 100, args.tol * 100,

@@ -31,6 +31,8 @@ function(ms_add_test name)
 endfunction()
 
 ms_add_test(test_viewpresets)
+ms_add_test(test_modelformats)
+ms_add_test(test_camerastate)
 ms_add_test(test_modelbounds)
 ms_add_test(test_config)
 target_compile_definitions(test_config PRIVATE

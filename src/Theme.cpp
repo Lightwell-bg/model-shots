@@ -1,0 +1,103 @@
+#include "Theme.h"
+
+#include <QApplication>
+#include <QFont>
+#include <QPalette>
+#include <QString>
+
+namespace ms {
+
+namespace {
+
+const char* kStyleSheet = R"CSS(
+QMainWindow, QWidget#central { background: #F4F5F7; }
+QWidget#leftInner { background: transparent; }
+QScrollArea#leftScroll { background: transparent; border: none; }
+
+QFrame#card {
+    background: #FFFFFF;
+    border: 1px solid #E2E5EA;
+    border-radius: 12px;
+}
+
+QLabel#cardTitle { font-size: 12pt; font-weight: 600; color: #101828; }
+QLabel#badge {
+    background: #2563EB; color: #FFFFFF; border-radius: 11px;
+    font-weight: 600; font-size: 9pt;
+}
+QLabel#modelLabel { font-weight: 600; font-size: 11pt; color: #101828; }
+QLabel[muted="true"] { color: #667085; }
+QLabel[tone="ok"] { color: #067647; }
+QLabel[tone="error"] { color: #B42318; }
+QLabel[tone="muted"] { color: #667085; }
+
+QFrame#dropZone {
+    background: #F9FAFB;
+    border: 2px dashed #B8C0CC;
+    border-radius: 10px;
+}
+QFrame#dropZone[hover="true"] { border-color: #2563EB; background: #EFF4FF; }
+
+QPushButton {
+    background: #FFFFFF; color: #101828;
+    border: 1px solid #D0D5DD; border-radius: 8px;
+    padding: 7px 14px;
+}
+QPushButton:hover { background: #F3F4F6; }
+QPushButton:pressed { background: #E5E7EB; }
+QPushButton:disabled { color: #98A2B3; background: #F9FAFB; border-color: #E4E7EC; }
+
+QPushButton#saveButton {
+    background: #2563EB; color: #FFFFFF; border: none; border-radius: 8px;
+    min-height: 44px; font-weight: 600; font-size: 11pt;
+}
+QPushButton#saveButton:hover { background: #1D4ED8; }
+QPushButton#saveButton:pressed { background: #1E40AF; }
+QPushButton#saveButton:disabled { background: #D0D5DD; color: #FFFFFF; }
+
+QLineEdit, QComboBox {
+    background: #FFFFFF; border: 1px solid #D0D5DD; border-radius: 6px;
+    padding: 4px 8px; min-height: 22px;
+}
+QLineEdit:read-only { background: #F9FAFB; color: #344054; }
+QComboBox:disabled { background: #F2F4F7; color: #98A2B3; }
+QComboBox QAbstractItemView { background: #FFFFFF; selection-background-color: #DBE7FE; selection-color: #101828; }
+
+QProgressBar {
+    background: #E5E7EB; border: none; border-radius: 4px;
+    max-height: 8px; min-height: 8px;
+}
+QProgressBar::chunk { background: #2563EB; border-radius: 4px; }
+
+QLabel[thumb="true"] {
+    background: #F9FAFB; border: 1px solid #E2E5EA; border-radius: 10px; color: #98A2B3;
+}
+QLabel[thumb="true"][state="ok"] { background: #FFFFFF; }
+QLabel[thumb="true"][state="error"] { background: #FEF3F2; border-color: #FDA29B; color: #B42318; }
+
+QToolButton#logToggle {
+    border: none; background: transparent; color: #2563EB; font-weight: 600; padding: 4px 2px;
+}
+QPlainTextEdit#logView {
+    background: #FFFFFF; border: 1px solid #E2E5EA; border-radius: 8px; font-family: Consolas;
+}
+QToolTip { background: #101828; color: #FFFFFF; border: none; padding: 4px 6px; }
+)CSS";
+
+}  // namespace
+
+void applyTheme(QApplication& app) {
+    app.setStyle(QStringLiteral("Fusion"));
+    app.setFont(QFont(QStringLiteral("Segoe UI"), 10));
+
+    QPalette p = app.palette();
+    p.setColor(QPalette::Window, QColor(0xF4, 0xF5, 0xF7));
+    p.setColor(QPalette::Base, QColor(0xFF, 0xFF, 0xFF));
+    p.setColor(QPalette::Highlight, QColor(0x25, 0x63, 0xEB));
+    p.setColor(QPalette::HighlightedText, QColor(0xFF, 0xFF, 0xFF));
+    app.setPalette(p);
+
+    app.setStyleSheet(QString::fromUtf8(kStyleSheet));
+}
+
+}  // namespace ms
