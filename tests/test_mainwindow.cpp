@@ -7,6 +7,8 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDateTime>
+#include <QDesktopServices>
+#include <QDialog>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileInfo>
@@ -15,6 +17,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMimeData>
@@ -29,6 +32,7 @@
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTextBrowser>
 #include <QUrl>
 #include <QtTest>
 
@@ -37,6 +41,16 @@
 using namespace ms;
 
 namespace {
+
+// Receives URLs instead of opening a browser (QDesktopServices URL handler).
+class UrlSink : public QObject {
+    Q_OBJECT
+public slots:
+    void open(const QUrl& url) { urls << url.toString(); }
+
+public:
+    QStringList urls;
+};
 
 struct Harness {
     QTemporaryDir tmp;
@@ -725,7 +739,7 @@ private slots:
         QCOMPARE(titles, (QStringList{"Файл", "Вид", "Настройки", "Справка"}));
         for (const char* n : {"action_open", "action_save", "action_openDir", "action_chooseDir", "action_quit",
                               "action_view", "action_log", "action_f3d", "action_reset", "action_help",
-                              "action_about", "action_aboutQt"})
+                              "action_website", "action_github", "action_about", "action_aboutQt"})
             QVERIFY2(h.child<QAction>(n), n);
         QCOMPARE(h.child<QAction>("action_save")->shortcut(), QKeySequence(QStringLiteral("Ctrl+S")));
         QCOMPARE(h.child<QAction>("action_open")->shortcut(), QKeySequence(QStringLiteral("Ctrl+O")));
@@ -842,8 +856,79 @@ private slots:
         QVERIFY(text.contains(QString::fromLatin1(qVersion())));
         QVERIFY(text.contains(QStringLiteral("Qt (LGPLv3)")));
         QVERIFY(text.contains(QStringLiteral("F3D (BSD-3-Clause)")));
+        QVERIFY(text.contains(QStringLiteral("centerAI.eu")));
+        QVERIFY(text.contains(QStringLiteral("https://centerai.eu")));
+        QVERIFY(text.contains(QStringLiteral("https://github.com/Lightwell-bg/model-shots")));
+        const QString html = h.window.aboutHtml();
+        QVERIFY2(html.contains(QStringLiteral("<a href=\"https://centerai.eu\">")), qPrintable(html));
+        QVERIFY(html.contains(QStringLiteral("<a href=\"https://github.com/Lightwell-bg/model-shots\">")));
         QCoreApplication::setApplicationVersion(QString());
-        QCOMPARE(MainWindow::quickStartText().count(u'\n'), 4);
+    }
+
+    void helpActionOpensSingleNonModalDialog() {
+        QCoreApplication::setApplicationVersion(QStringLiteral("9.8.7"));
+        Harness h;
+        QVERIFY(!h.window.findChild<QDialog*>(QStringLiteral("helpDialog")));
+        auto* action = h.child<QAction>("action_help");
+        QCOMPARE(action->text(), QStringLiteral("Справка"));
+        action->trigger();
+        auto* dlg = h.window.findChild<QDialog*>(QStringLiteral("helpDialog"));
+        QVERIFY(dlg);
+        QVERIFY(dlg->isVisible());
+        QVERIFY(!dlg->isModal());
+        QCOMPARE(dlg->windowModality(), Qt::NonModal);
+        auto* browser = dlg->findChild<QTextBrowser*>(QStringLiteral("helpBrowser"));
+        QVERIFY(browser);
+        QVERIFY(browser->openExternalLinks());
+        const QString text = browser->toPlainText();
+        QVERIFY2(text.contains(QStringLiteral("Быстрый старт")), qPrintable(text.left(300)));
+        QVERIFY(text.contains(QStringLiteral("9.8.7")));
+        QVERIFY(!text.contains(QStringLiteral("{{VERSION}}")));
+        QVERIFY(text.contains(QStringLiteral("centerAI.eu")));
+        QVERIFY(text.contains(QStringLiteral("Решение проблем")));
+        QVERIFY(browser->toHtml().contains(QStringLiteral("https://github.com/Lightwell-bg/model-shots")));
+
+        // The table of contents scrolls the page to the chosen section.
+        auto* toc = dlg->findChild<QListWidget*>(QStringLiteral("helpToc"));
+        QVERIFY(toc);
+        QCOMPARE(toc->count(), 9);
+        QCOMPARE(browser->verticalScrollBar()->value(), 0);
+        toc->setCurrentRow(7);  // "Решение проблем"
+        emit toc->itemClicked(toc->item(7));
+        QVERIFY(browser->verticalScrollBar()->value() > 0);
+
+        // The main window stays usable while the help is open (non-modal).
+        QVERIFY(h.window.isEnabled());
+        QVERIFY(h.drop({h.makeStl()}));
+
+        // A second trigger reuses the same window (raised, not duplicated).
+        action->trigger();
+        QCOMPARE(h.window.findChildren<QDialog*>(QStringLiteral("helpDialog")).size(), 1);
+        QCOMPARE(h.window.findChild<QDialog*>(QStringLiteral("helpDialog")), dlg);
+
+        // After closing, F1 opens a fresh one.
+        dlg->close();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!h.window.findChild<QDialog*>(QStringLiteral("helpDialog")));
+        action->trigger();
+        QVERIFY(h.window.findChild<QDialog*>(QStringLiteral("helpDialog")));
+        QCoreApplication::setApplicationVersion(QString());
+    }
+
+    void developerAndGithubLinksOpenUrls() {
+        Harness h;
+        UrlSink sink;
+        QDesktopServices::setUrlHandler(QStringLiteral("https"), &sink, "open");
+        auto* website = h.child<QAction>("action_website");
+        auto* github = h.child<QAction>("action_github");
+        QVERIFY(website);
+        QVERIFY(github);
+        QVERIFY(website->text().contains(QStringLiteral("centerAI.eu")));
+        website->trigger();
+        github->trigger();
+        QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+        QCOMPARE(sink.urls, (QStringList{QStringLiteral("https://centerai.eu"),
+                                         QStringLiteral("https://github.com/Lightwell-bg/model-shots")}));
     }
 
     void resetSettingsClearsStoredValues() {
@@ -998,6 +1083,23 @@ private slots:
         }
         menu->hide();
         QVERIFY(shot.save(dir + QStringLiteral("/menu.png")));
+
+        // Built-in help window.
+        h.child<QAction>("action_help")->trigger();
+        auto* help = h.window.findChild<QDialog*>(QStringLiteral("helpDialog"));
+        QVERIFY(help);
+        QTest::qWait(500);
+        auto* hb = help->findChild<QTextBrowser*>(QStringLiteral("helpBrowser"));
+        QCOMPARE(hb->verticalScrollBar()->value(), 0);  // opens at the top of the page
+        QVERIFY(help->grab().save(dir + QStringLiteral("/help.png")));
+        // Extra pages (sections 2..8) to check the layout of the tables by eye.
+        auto* tocList = help->findChild<QListWidget*>(QStringLiteral("helpToc"));
+        for (int row = 1; row < tocList->count(); ++row) {
+            tocList->setCurrentRow(row);
+            emit tocList->itemClicked(tocList->item(row));
+            QTest::qWait(150);
+            QVERIFY(help->grab().save(dir + QStringLiteral("/help_%1.png").arg(row)));
+        }
     }
 
     void screenshotHook() {

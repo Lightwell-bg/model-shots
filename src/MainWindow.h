@@ -33,6 +33,8 @@ class QVBoxLayout;
 
 namespace ms {
 
+class HelpDialog;
+
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
@@ -74,8 +76,8 @@ public:
 
     // Text of the "About" dialog (name, version, F3D version, Qt version, licences).
     QString aboutText() const;
-    // Short usage steps shown by "Quick start" when there is no help file or URL.
-    static QString quickStartText();
+    // The same text as rich text with clickable links (used by the "About" dialog).
+    QString aboutHtml() const;
 
 signals:
     void renderFinished(bool allSaved);
@@ -212,6 +214,7 @@ private:
     QAction* m_actClearRecent = nullptr;
     QMenu* m_recentMenu = nullptr;
     ResetConfirmer m_resetConfirmer;
+    QPointer<HelpDialog> m_helpDialog;  // built-in help, at most one window
 
     QPointer<RenderJob> m_job;
     QPointer<QProcess> m_versionProcess;

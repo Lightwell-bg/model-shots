@@ -17,8 +17,10 @@ Model Shots - программа для Windows: открываете 3D-мод�
    в любом случае" (программа без цифровой подписи).
 5. Перетащите файл модели в окно, выберите папку для картинок и нажмите "Сохранить рендеры".
 
+Подсказки внутри программы: меню "Справка" - "Справка" (F1), работает без интернета.
 Подробная инструкция с картинками: https://github.com/Lightwell-bg/model-shots/blob/main/docs/INSTALL.md
 Страница программы и новые версии:  https://github.com/Lightwell-bg/model-shots
+Разработчик: centerAI.eu, https://centerai.eu
 
 Лицензии: LICENSE, THIRD_PARTY_NOTICES.md и папка licenses.
 
@@ -41,5 +43,7 @@ Getting started
 
 Step-by-step guide: https://github.com/Lightwell-bg/model-shots/blob/main/docs/INSTALL_EN.md
 Project page and new versions: https://github.com/Lightwell-bg/model-shots
+In-app help (Russian, works offline): menu "Справка" - "Справка" (F1).
+Developer: centerAI.eu, https://centerai.eu
 
 Licences: LICENSE, THIRD_PARTY_NOTICES.md and the licenses folder.

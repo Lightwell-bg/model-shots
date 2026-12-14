@@ -3,15 +3,17 @@
 [![CI](https://github.com/Lightwell-bg/model-shots/actions/workflows/ci.yml/badge.svg)](https://github.com/Lightwell-bg/model-shots/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
+Developed by [centerAI.eu](https://centerai.eu).
+
 Russian version: [README_RU.md](README_RU.md) | Developer quick start (Russian): [docs/QUICK_START.md](docs/QUICK_START.md) | Changelog: [CHANGELOG.md](CHANGELOG.md)
 
 ![Model Shots main window](docs/images/main.png)
 
 ## Download & install
 
-Version 1.0.0 for Windows 10/11 (64-bit), no installer: download the ZIP, unpack it, run `ModelShots.exe`.
+Version 1.0.1 for Windows 10/11 (64-bit), no installer: download the ZIP, unpack it, run `ModelShots.exe`. The program has built-in offline help: "Справка" → "Справка" (F1).
 
-1. Download `ModelShots-1.0.0-win64.zip` from the [latest release](https://github.com/Lightwell-bg/model-shots/releases/latest) ("Assets" list).
+1. Download the latest `ModelShots-<version>-win64.zip` (for example `ModelShots-1.0.1-win64.zip`) from the [latest release](https://github.com/Lightwell-bg/model-shots/releases/latest) ("Assets" list).
 2. Unpack it (right-click, "Extract All…") and start `ModelShots.exe`. F3D is already inside the package.
 3. Step-by-step guide for non-technical users (SmartScreen warning, `vc_redist`, first renders, troubleshooting): [docs/INSTALL_EN.md](docs/INSTALL_EN.md) (English) | [docs/INSTALL.md](docs/INSTALL.md) (Russian). The program interface itself is in Russian.
 
@@ -46,6 +48,7 @@ src/                                application code
   AppConfig.*                       config.ini loading
   F3dLocator.*                      f3d.exe lookup and version check
   MainWindow.*, main.cpp            user interface
+  HelpDialog.*                      built-in help window (page: res/help/help_ru.html)
   Theme.*                           light theme (Fusion style + one stylesheet)
 res/                                app icon, Windows version resource template, Qt resource
 tests/                              Qt tests, fake F3D, real F3D test
@@ -145,7 +148,7 @@ The menu bar duplicates the buttons and adds a few extras (an action is greyed o
 - "Файл": "Открыть модель…" (Ctrl+O); "Недавние модели" (last 8 models, newest first, a missing file is greyed out, "Очистить список" empties the list); "Выбрать папку для рендеров…"; "Сохранить рендеры" (Ctrl+S); "Открыть папку с рендерами" (opens the output folder in Explorer); "Выход" (Ctrl+Q).
 - "Вид": "3D-просмотр" (F5); "Журнал" (Ctrl+L, shows or hides the log).
 - "Настройки": "Указать F3D…"; "Сбросить настройки…" (after a confirmation clears all stored settings: output folder, F3D path, selected views, orientations, recent models; F3D is searched again).
-- "Справка": "Быстрый старт" (F1: opens the online guide <https://github.com/Lightwell-bg/model-shots/blob/main/docs/INSTALL.md>; if that fails, `QUICK_START.html` or `README.txt` next to the exe, otherwise five short steps); "О программе" (version, F3D and Qt versions, licences: Qt LGPLv3, F3D BSD-3-Clause); "О Qt".
+- "Справка": "Справка" (F1: the built-in offline help window, Russian, non-modal, one window at a time: quick start, front view, views, colours and formats, saving, menu and hotkeys, settings, troubleshooting, about; source `res/help/help_ru.html`, compiled into the exe); "Сайт разработчика (centerAI.eu)" and "Проект на GitHub" (open the pages in the default browser); "О программе" (version, F3D and Qt versions, developer centerAI.eu, GitHub link, licences: Qt LGPLv3, F3D BSD-3-Clause); "О Qt".
 
 ## Views and axes
 
@@ -262,7 +265,7 @@ ctest --preset msvc-release -R "test_real_f3d|check_real_renders"
 
 ## License
 
-Model Shots is released under the [MIT License](LICENSE) (copyright Lightwell-bg). Third-party components of the release package: Qt 6.8.3 (LGPLv3, linked dynamically, the DLLs may be replaced), F3D 4.0.1 (BSD-3-Clause) and the Microsoft Visual C++ Redistributable. Details and source links: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); licence texts: [licenses/](licenses/).
+Model Shots is released under the [MIT License](LICENSE) (copyright centerAI.eu). Third-party components of the release package: Qt 6.8.3 (LGPLv3, linked dynamically, the DLLs may be replaced), F3D 4.0.1 (BSD-3-Clause) and the Microsoft Visual C++ Redistributable. Details and source links: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md); licence texts: [licenses/](licenses/).
 
 ## Verification status
 

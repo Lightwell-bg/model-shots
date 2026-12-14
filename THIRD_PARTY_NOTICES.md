@@ -1,6 +1,6 @@
 # Third-party notices
 
-Model Shots itself is released under the MIT License (see `LICENSE`). The release package
+Model Shots itself is developed by centerAI.eu (<https://centerai.eu>) and released under the MIT License (see `LICENSE`). The release package
 (`ModelShots-<version>-win64.zip`) also contains the following third-party software.
 
 ## Qt 6.8.3 (LGPL-3.0)

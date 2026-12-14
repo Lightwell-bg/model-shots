@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
         <file alias="app.png">app.png</file>
+        <file alias="help/help_ru.html">help/help_ru.html</file>
     </qresource>
 </RCC>

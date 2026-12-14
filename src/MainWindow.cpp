@@ -2,6 +2,7 @@
 
 #include "CameraState.h"
 #include "F3dLocator.h"
+#include "HelpDialog.h"
 #include "ModelFormats.h"
 
 #include <QAction>
@@ -106,10 +107,9 @@ public:
 
 bool braceFree(const QString& p) { return !p.contains(u'{') && !p.contains(u'}'); }
 
-// Online help page opened by "Справка → Быстрый старт". If it cannot be opened (or is empty), the
-// app looks for a local QUICK_START.html / README.txt next to the exe and finally shows the
-// built-in steps.
-const QString kHelpUrl = QStringLiteral("https://github.com/Lightwell-bg/model-shots/blob/main/docs/INSTALL.md");
+// Links opened in the default browser by the "Справка" menu and shown in "О программе".
+const QString kDeveloperUrl = QStringLiteral("https://centerai.eu");
+const QString kGithubUrl = QStringLiteral("https://github.com/Lightwell-bg/model-shots");
 
 const QString kNeedFrameText =
     QStringLiteral("Сначала поверните модель в окне F3D и нажмите Ctrl+Shift+S");
@@ -590,8 +590,14 @@ void MainWindow::buildMenus() {
     // ---- Help ----
     QMenu* help = bar->addMenu(QStringLiteral("Справка"));
     help->setObjectName(QStringLiteral("menu_help"));
-    QAction* quick = makeAction(QStringLiteral("Быстрый старт"), "action_help", QKeySequence(Qt::Key_F1));
+    QAction* quick = makeAction(QStringLiteral("Справка"), "action_help", QKeySequence(Qt::Key_F1));
     help->addAction(quick);
+    help->addSeparator();
+    QAction* website = makeAction(QStringLiteral("Сайт разработчика (centerAI.eu)"), "action_website");
+    help->addAction(website);
+    QAction* github = makeAction(QStringLiteral("Проект на GitHub"), "action_github");
+    help->addAction(github);
+    help->addSeparator();
     QAction* about = makeAction(QStringLiteral("О программе"), "action_about");
     help->addAction(about);
     QAction* aboutQt = makeAction(QStringLiteral("О Qt"), "action_aboutQt");
@@ -607,8 +613,16 @@ void MainWindow::buildMenus() {
     connect(m_actF3d, &QAction::triggered, this, &MainWindow::chooseF3d);
     connect(m_actReset, &QAction::triggered, this, &MainWindow::resetSettings);
     connect(quick, &QAction::triggered, this, &MainWindow::showHelp);
-    connect(about, &QAction::triggered, this,
-            [this]() { QMessageBox::about(this, QStringLiteral("О программе"), aboutText()); });
+    connect(website, &QAction::triggered, this, []() { QDesktopServices::openUrl(QUrl(kDeveloperUrl)); });
+    connect(github, &QAction::triggered, this, []() { QDesktopServices::openUrl(QUrl(kGithubUrl)); });
+    connect(about, &QAction::triggered, this, [this]() {
+        QMessageBox box(this);
+        box.setWindowTitle(QStringLiteral("О программе"));
+        box.setTextFormat(Qt::RichText);  // clickable links
+        box.setText(aboutHtml());
+        box.setIconPixmap(windowIcon().pixmap(64, 64));
+        box.exec();
+    });
     connect(aboutQt, &QAction::triggered, this, []() { QApplication::aboutQt(); });
     // The output folder may appear or vanish while the app runs.
     connect(file, &QMenu::aboutToShow, this, [this]() {
@@ -678,34 +692,34 @@ void MainWindow::openOutputFolder() {
     QDesktopServices::openUrl(QUrl::fromLocalFile(m_outputDir));
 }
 
-QString MainWindow::quickStartText() {
-    return QStringLiteral(
-        "1. Откройте модель (кнопка «Открыть модель…» или перетащите файл в окно).\n"
-        "2. Выберите, где у модели верх и куда смотрит фронт.\n"
-        "3. Отметьте нужные виды (спереди, сбоку, сзади, сверху, снизу, под углом).\n"
-        "4. Выберите папку для рендеров.\n"
-        "5. Нажмите «Сохранить рендеры».");
-}
-
 QString MainWindow::aboutText() const {
     QString version = QCoreApplication::applicationVersion();
     if (version.isEmpty()) version = QStringLiteral("—");
     QString f3d = m_f3dVersionLabel ? m_f3dVersionLabel->text() : QString();
     if (f3d.isEmpty()) f3d = QStringLiteral("не определена");
-    return QStringLiteral("Model Shots\nВерсия: %1\nF3D: %2\nQt: %3\n\nИспользует Qt (LGPLv3) и F3D (BSD-3-Clause)")
-        .arg(version, f3d, QString::fromLatin1(qVersion()));
+    return QStringLiteral("Model Shots\nВерсия: %1\nF3D: %2\nQt: %3\n\nРазработчик: centerAI.eu (%4)\n"
+                          "Исходный код и обновления: %5\n\nИспользует Qt (LGPLv3) и F3D (BSD-3-Clause)")
+        .arg(version, f3d, QString::fromLatin1(qVersion()), kDeveloperUrl, kGithubUrl);
+}
+
+QString MainWindow::aboutHtml() const {
+    QString html = aboutText().toHtmlEscaped();
+    for (const QString& url : {kDeveloperUrl, kGithubUrl})
+        html.replace(url, QStringLiteral("<a href=\"%1\">%1</a>").arg(url));
+    html.replace(QStringLiteral("\n"), QStringLiteral("<br>"));
+    return html;
 }
 
 void MainWindow::showHelp() {
-    if (!kHelpUrl.isEmpty() && QDesktopServices::openUrl(QUrl(kHelpUrl))) return;
-    const QDir app(QCoreApplication::applicationDirPath());
-    for (const QString& name : {QStringLiteral("QUICK_START.html"), QStringLiteral("README.txt")}) {
-        if (app.exists(name)) {
-            QDesktopServices::openUrl(QUrl::fromLocalFile(app.filePath(name)));
-            return;
-        }
+    // Single instance: raise the open window instead of creating another one.
+    if (m_helpDialog) {
+        m_helpDialog->show();
+        m_helpDialog->raise();
+        m_helpDialog->activateWindow();
+        return;
     }
-    QMessageBox::information(this, QStringLiteral("Быстрый старт"), quickStartText());
+    m_helpDialog = new HelpDialog(QCoreApplication::applicationVersion(), this);
+    m_helpDialog->show();
 }
 
 void MainWindow::resetSettings() {

@@ -10,6 +10,10 @@
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
+    // Do NOT rename these two: the organization and application names form the QSettings registry
+    // path (HKCU\Software\ModelShots\Model Shots). Changing them would lose every user's saved
+    // settings. The developer shown to users (centerAI.eu) lives in the About text, the help and
+    // the exe version resource instead.
     QCoreApplication::setOrganizationName(QStringLiteral("ModelShots"));
     QCoreApplication::setApplicationName(QStringLiteral("Model Shots"));
 

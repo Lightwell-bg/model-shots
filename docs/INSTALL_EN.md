@@ -2,6 +2,8 @@
 
 Russian version: [INSTALL.md](INSTALL.md)
 
+Developed by [centerAI.eu](https://centerai.eu). The program also has built-in help (in Russian): menu "Справка" → "Справка" (F1).
+
 Model Shots turns a 3D model into product-page images: front, side, back, top, bottom and three-quarter angle. Nothing has to be installed: the program comes in an ordinary ZIP archive, you just unpack it and run `ModelShots.exe`. Windows 10 or 11 (64-bit) is required. The program interface is in Russian; button names are given below in quotes exactly as they appear on screen, with a translation.
 
 ![Model Shots main window](images/main.png)
@@ -10,7 +12,7 @@ Model Shots turns a 3D model into product-page images: front, side, back, top, b
 
 1. Open this page in your browser: <https://github.com/Lightwell-bg/model-shots/releases/latest>
 2. Scroll down to the "Assets" block, under the version description.
-3. Click the file `ModelShots-1.0.0-win64.zip` (not "Source code"). What should happen: the browser starts downloading and `ModelShots-1.0.0-win64.zip` appears in the downloads list (about 115 MB, because everything needed, including the F3D viewer, is inside).
+3. Click the file `ModelShots-<version>-win64.zip` (the latest one, for example `ModelShots-1.0.1-win64.zip`; not "Source code"). What should happen: the browser starts downloading and this file appears in the downloads list (about 115 MB, because everything needed, including the F3D viewer, is inside).
 4. Wait for the download to finish. The file lands in your "Downloads" folder.
 
 If the browser says the file may be harmful, that is because the program is not digitally signed: choose "Keep". You can scan the file with your antivirus.
@@ -20,7 +22,7 @@ If the browser says the file may be harmful, that is because the program is not 
 The program cannot run from inside the archive: unpack it first.
 
 1. Open the "Downloads" folder (File Explorer, "Downloads" in the left list).
-2. Right-click `ModelShots-1.0.0-win64.zip` and choose "Extract All…".
+2. Right-click the downloaded `ModelShots-…-win64.zip` and choose "Extract All…".
 3. In the "Extract Compressed (Zipped) Folders" window click "Browse…", pick a place for the program, for example "Documents", or create a folder `C:\Programs\ModelShots`. Do not choose "Program Files": the program would not be allowed to save its settings there.
 4. Click "Extract". What should appear: a `ModelShots` folder opens, containing `ModelShots.exe`, `README.txt`, `vc_redist.x64.exe`, the `f3d` folder and more.
 
@@ -74,7 +76,7 @@ Colours come from the model file. STL stores no colours, so it is grey. An OBJ f
 - "Файл" (File): "Открыть модель…" (Ctrl+O), "Недавние модели" (recent models), "Выбрать папку для рендеров…", "Сохранить рендеры" (Ctrl+S), "Открыть папку с рендерами", "Выход" (Exit).
 - "Вид" (View): "3D-просмотр" (3D viewer, F5), "Журнал" (Log, Ctrl+L) shows detailed progress.
 - "Настройки" (Settings): "Указать F3D…" (Set F3D…), "Сбросить настройки…" (Reset settings…).
-- "Справка" (Help): "Быстрый старт" (Quick start, F1) opens this guide, "О программе" (About), "О Qt".
+- "Справка" (Help): "Справка" (F1) opens the built-in help inside the program (works offline, in Russian), "Сайт разработчика (centerAI.eu)" (developer website) and "Проект на GitHub" (project on GitHub) open pages in the browser, "О программе" (About), "О Qt".
 
 ## 6. Updating
 
@@ -92,7 +94,7 @@ Colours come from the model file. STL stores no colours, so it is grey. An OBJ f
 
 | What you see | What to do |
 |---|---|
-| "F3D не найден" (F3D not found) at the bottom of the window, "Сохранить рендеры" is greyed out | Menu "Настройки" → "Указать F3D…", choose `f3d\bin\f3d.exe` inside the program folder, for example `C:\Programs\ModelShots\f3d\bin\f3d.exe`. If there is no `f3d` folder you downloaded the wrong archive or did not unpack everything: download `ModelShots-1.0.0-win64.zip` again |
+| "F3D не найден" (F3D not found) at the bottom of the window, "Сохранить рендеры" is greyed out | Menu "Настройки" → "Указать F3D…", choose `f3d\bin\f3d.exe` inside the program folder, for example `C:\Programs\ModelShots\f3d\bin\f3d.exe`. If there is no `f3d` folder you downloaded the wrong archive or did not unpack everything: download the latest `ModelShots-…-win64.zip` again |
 | The program does not start, "MSVCP140.dll was not found" | Run `vc_redist.x64.exe` (see step 3) |
 | Blue "Windows protected your PC" window | "More info" → "Run anyway" (see step 3) |
 | The model is grey | STL stores no colours. Export USDZ, 3MF or GLB for colour (see "Model colours") |

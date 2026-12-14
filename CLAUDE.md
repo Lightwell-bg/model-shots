@@ -243,6 +243,7 @@ no invented placeholders, and end with a verification command.
 - Don't put Cyrillic inside raw string literals in files that moc parses (moc silently emits an empty .moc → link errors).
 - Colours come from the file (user decision "Цвета из файла"): STL → neutral grey material; PLY → --coloring-mode=direct; others as-is. 3MF via assimp needs per-triangle colorgroup p1,p2,p3 (only p1 → white gradients); <basematerials> is ignored.
 - Publishing (user decision 2026-12-14): MIT licence, public repo Lightwell-bg/model-shots (gh logged in as Lightwell-bg), release v1.0.0 with the ZIP attached; the lead pushes and creates the release after the final review. Binaries never go into git — only into GitHub Releases. Package ships Qt (LGPLv3) and F3D (BSD-3) licence texts.
+- Developer/publisher is centerAI.eu (user correction): use it in About, LICENSE copyright, VERSIONINFO CompanyName, package README. Help must be built into the app (offline help window from Qt resources, F1); GitHub is only a link inside it, never the help itself.
 - Fusion's OBJ export writes a single material (no colours); USDZ from Fusion carries colours (F3D usd plugin) — recommend USDZ/3MF/GLB to the user.
 - Non-STL/OBJ bounds come from an F3D `--no-render` probe: parse its output incrementally (line buffer in bytes), never from a bounded tail; cancel is re-checked after every progress emit and inside publication (before rename/commit).
 - Real-render checks: fresh per-case folders + manifest.json per run; with MODELSHOTS_F3D set, missing artifacts FAIL (77 only when F3D is absent).

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.1 - 2026-12-14
+
+- Built-in offline help (menu "Справка" → "Справка", F1): a non-modal window with a table of contents, covering the quick start, front view, views, colours and formats, saving, menu and hotkeys, settings and troubleshooting. It replaces the old "open GitHub" behaviour.
+- Developer is now centerAI.eu: shown in "О программе", in the help, in the exe version information, in LICENSE and in the documentation.
+- New menu items "Сайт разработчика (centerAI.eu)" and "Проект на GitHub" (open the pages in the browser); "О программе" shows clickable links.
+- Installation guides and README tell to download the latest `ModelShots-<version>-win64.zip`.
+- Saved settings are kept: the registry path of the settings is unchanged.
+
 ## 1.0.0 - 2026-12-14
 
 First public release.

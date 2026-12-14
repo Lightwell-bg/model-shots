@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ModelShots VERSION 1.0.0 LANGUAGES CXX)
+project(ModelShots VERSION 1.0.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -13,6 +13,9 @@ endif()
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Concurrent Test)
 qt_standard_project_setup()
+# qt_standard_project_setup() does not enable AUTORCC: res/resources.qrc (window icon, built-in help
+# page) is only compiled into the exe and the tests when this is ON.
+set(CMAKE_AUTORCC ON)
 
 if(MSVC)
     add_compile_options(/utf-8 /W4 /permissive-)
@@ -33,6 +36,8 @@ add_library(modelshots_core STATIC
     src/AppConfig.h
     src/F3dLocator.cpp
     src/F3dLocator.h
+    src/HelpDialog.cpp
+    src/HelpDialog.h
     src/MainWindow.cpp
     src/MainWindow.h
     src/Theme.cpp
