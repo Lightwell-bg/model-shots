@@ -12,6 +12,9 @@ Git: repo `main`; public GitHub repo Lightwell-bg/model-shots (see Project rules
 ## Not verified
 - Windows 10; a human pressing Ctrl+Shift+S and rotating with the mouse; clicking a thumbnail; clean machine without VC++ runtime; real FBX/STEP files; slicer 3MF files that use only `<basematerials>`; the ZIP-failure cleanup path in package.ps1 (code-reviewed only).
 
+## Local, not yet published (commits a1a2fac, c64a2df; waiting for the user's OK to push + release v1.0.1)
+- 1.0.1: built-in offline help (F1), developer centerAI.eu, AUTORCC fix (icon), QSplitter columns, scrollbar overlap fix, instant "?" HelpBadges. ZIP: dist\ModelShots-1.0.1-win64.zip.
+
 ## Published
 - https://github.com/Lightwell-bg/model-shots (public, MIT); release v1.0.0 with ModelShots-1.0.0-win64.zip; CI run on d3d1cb1: success (warning: Node 20 actions deprecated → bump actions/checkout and msvc-dev-cmd later).
 - D:\ModelShotsDemo (screenshot demo files) left on disk — Jev asked for human review; the user can delete it.
