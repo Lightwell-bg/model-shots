@@ -1111,6 +1111,29 @@ private slots:
         QTest::qWait(500);
         QVERIFY(h.window.grab().save(dir + QStringLiteral("/main.png")));
 
+        // Card "3 Виды" on its own: scroll the left column until it is fully visible, then crop it.
+        {
+            QLabel* count = nullptr;
+            for (QLabel* l : h.window.findChildren<QLabel*>())
+                if (l->text() == QStringLiteral("Выбрано 6 из 6")) count = l;
+            QVERIFY(count);
+            QWidget* card = count->parentWidget();
+            auto* bar = h.child<QScrollArea>("leftScroll")->verticalScrollBar();
+            bar->setValue(bar->maximum());
+            QTest::qWait(300);
+            const QRect area(card->mapTo(&h.window, QPoint(0, 0)), card->size());
+            QVERIFY(h.window.grab(area).save(dir + QStringLiteral("/views.png")));
+            bar->setValue(0);
+        }
+
+        // Optional MODELSHOTS_SHOT_VIEWER_MS: open the real 3D viewer and keep the test alive so
+        // that an external script can capture the F3D window by its handle.
+        const int viewerMs = qEnvironmentVariableIntValue("MODELSHOTS_SHOT_VIEWER_MS");
+        if (viewerMs > 0) {
+            h.child<QPushButton>("viewButton")->click();
+            QTest::qWait(viewerMs);
+        }
+
         auto* menu = h.child<QMenu>("menu_file");
         QVERIFY(menu);
         QMenuBar* bar = h.window.menuBar();

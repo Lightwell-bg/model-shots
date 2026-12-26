@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WixLocalization Culture="ru-RU" Codepage="1251" xmlns="http://schemas.microsoft.com/wix/2006/localization">
+  <String Id="DowngradeError">Уже установлена более новая версия Model Shots. Чтобы установить эту, сначала удалите новую через «Параметры» — «Приложения».</String>
+  <String Id="ShortcutDescription">Рендеры 3D-моделей с шести ракурсов</String>
+  <String Id="LaunchCheckbox">Запустить Model Shots</String>
+</WixLocalization>

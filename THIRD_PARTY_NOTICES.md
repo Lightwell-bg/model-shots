@@ -28,3 +28,6 @@ Model Shots itself is developed by centerAI.eu (<https://centerai.eu>) and relea
 - `vc_redist.x64.exe` in the package is the unmodified Microsoft Visual C++ 2015-2022
   Redistributable installer. It is redistributed under the Microsoft Visual Studio redistribution
   terms: <https://visualstudio.microsoft.com/license-terms/>. Microsoft owns its copyright.
+- The MSI installer (`ModelShots-<version>-win64.msi`) has no `vc_redist.x64.exe`; instead it puts
+  the unmodified runtime DLLs (`msvcp140*.dll`, `vcruntime140*.dll` and the others from the
+  redistributable `CRT` folder) next to `ModelShots.exe`, under the same terms.

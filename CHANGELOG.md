@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2 - 2026-12-26
+
+- Illustrated Word user guides in Russian and English (`Model_Shots_User_Guide_RU.docx`, `Model_Shots_User_Guide_EN.docx`), included in the program folder.
+- Windows installer `ModelShots-1.0.2-win64.msi` in addition to the portable ZIP: per-user installation without administrator rights, Start menu and desktop shortcuts, Russian wizard, update keeps settings and an edited `config.ini`, no `vc_redist` needed.
+- Installation guides and README describe both ways to get the program.
+
 ## 1.0.1 - 2026-12-14
 
 - Built-in offline help (menu "Справка" → "Справка", F1): a non-modal window with a table of contents, covering the quick start, front view, views, colours and formats, saving, menu and hotkeys, settings and troubleshooting. It replaces the old "open GitHub" behaviour.

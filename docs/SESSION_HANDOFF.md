@@ -12,7 +12,11 @@ Git: repo `main`; public GitHub repo Lightwell-bg/model-shots (see Project rules
 ## Not verified
 - Windows 10; a human pressing Ctrl+Shift+S and rotating with the mouse; clicking a thumbnail; clean machine without VC++ runtime; real FBX/STEP files; slicer 3MF files that use only `<basematerials>`; the ZIP-failure cleanup path in package.ps1 (code-reviewed only).
 
-## Local, not yet published (commits a1a2fac, c64a2df; waiting for the user's OK to push + release v1.0.1)
+## Release v1.0.2 (published 2026-12-26 with the user's OK; ZIP and MSI attached)
+- 1.0.2: Word user guides RU/EN (`tools/make_user_guide.py`), bundled into the ZIP; per-user MSI (`installer/`, `bin/make_msi.ps1`, WiX 3.14.1). Files: dist\ModelShots-1.0.2-win64.zip and .msi.
+- Checked on Windows 11: ctest 10/10 with real F3D; final MSI installed, files equal to the ZIP by hash, started, uninstalled cleanly; upgrade/repair/downgrade tested on 1.0.1/1.0.9 test builds. One Codex review, findings resolved; choosing a portable ZIP folder as the MSI target is only warned about in the docs.
+
+## Release v1.0.1 (published 2026-12-15)
 - 1.0.1: built-in offline help (F1), developer centerAI.eu, AUTORCC fix (icon), QSplitter columns, scrollbar overlap fix, instant "?" HelpBadges. ZIP: dist\ModelShots-1.0.1-win64.zip.
 
 ## Published

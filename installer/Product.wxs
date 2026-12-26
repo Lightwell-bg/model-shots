@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Model Shots MSI (WiX 3.14). Built by bin/make_msi.ps1; do not run candle/light by hand.
+  Variables: Version, StageDir (unpacked release ZIP), IconPath, CompressionLevel.
+  Per-user install without elevation: config.ini next to the exe stays editable by the user.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <!-- UpgradeCode identifies the product line. Never change it. -->
+  <Product Id="*" Name="Model Shots" Manufacturer="centerAI.eu" Version="$(var.Version)"
+           Language="1049" Codepage="1251" UpgradeCode="9BA43A12-7D69-4341-BA07-6E47CF6520BD">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" InstallPrivileges="limited"
+             Platform="x64" SummaryCodepage="1251" Manufacturer="centerAI.eu"
+             Description="Model Shots $(var.Version)" />
+
+    <!-- The old version is removed after the new one is installed, so shared components
+         (including an edited config.ini) are kept.
+         AllowSameVersionUpgrades: a rebuild of the same version has a new ProductCode and would
+         otherwise be installed side by side (two entries in "Apps"). light reports the expected
+         warning ICE61 for it. Newer versions are still blocked by DowngradeErrorMessage. -->
+    <MajorUpgrade Schedule="afterInstallExecute" AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="!(loc.DowngradeError)" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="$(var.CompressionLevel)" />
+
+    <Icon Id="app.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="app.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://centerai.eu" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/Lightwell-bg/model-shots" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" Sequence="execute" />
+
+    <!-- An upgrade reuses the folder chosen for the installed version; the folder page is skipped then
+         (it is shown if the stored folder is missing). -->
+
+    <Property Id="PREVIOUSFOLDER" Secure="yes">
+      <RegistrySearch Id="regPreviousFolder" Root="HKCU" Key="Software\centerAI.eu\Model Shots Installer"
+                      Name="InstallFolder" Type="raw" Win64="yes" />
+    </Property>
+    <SetProperty Id="INSTALLFOLDER" Value="[PREVIOUSFOLDER]" After="AppSearch" Sequence="both">PREVIOUSFOLDER AND NOT Installed</SetProperty>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="dirLocalPrograms" Name="Programs">
+          <Directory Id="INSTALLFOLDER" Name="Model Shots" />
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+      <Directory Id="DesktopFolder" />
+    </Directory>
+
+    <!-- Authored by hand (excluded from the heat harvest by installer/exclude-authored.xslt). -->
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="cmpModelShotsExe" Guid="*">
+        <File Id="filModelShotsExe" Source="$(var.StageDir)\ModelShots.exe" KeyPath="yes" />
+      </Component>
+      <!-- NeverOverwrite: an edited config.ini survives upgrades and repair. -->
+      <Component Id="cmpConfigIni" Guid="*" NeverOverwrite="yes">
+        <File Id="filConfigIni" Source="$(var.StageDir)\config.ini" KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="ProgramMenuFolder">
+      <Component Id="cmpShortcutsAndRegistry" Guid="617BD625-2172-43D4-8815-E82A19A22A86">
+        <RegistryValue Root="HKCU" Key="Software\centerAI.eu\Model Shots Installer" Name="InstallFolder"
+                       Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+        <Shortcut Id="scStartMenu" Directory="ProgramMenuFolder" Name="Model Shots"
+                  Description="!(loc.ShortcutDescription)" Target="[INSTALLFOLDER]ModelShots.exe"
+                  WorkingDirectory="INSTALLFOLDER" Icon="app.ico" />
+        <Shortcut Id="scDesktop" Directory="DesktopFolder" Name="Model Shots"
+                  Description="!(loc.ShortcutDescription)" Target="[INSTALLFOLDER]ModelShots.exe"
+                  WorkingDirectory="INSTALLFOLDER" Icon="app.ico" />
+      </Component>
+    </DirectoryRef>
+
+    <Feature Id="Main" Title="Model Shots" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="cmpModelShotsExe" />
+      <ComponentRef Id="cmpConfigIni" />
+      <ComponentRef Id="cmpShortcutsAndRegistry" />
+    </Feature>
+
+    <!-- UI: Welcome -> folder -> ready -> progress -> finish. The licence page is skipped. -->
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="!(loc.LaunchCheckbox)" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#filModelShotsExe]" />
+    <CustomAction Id="LaunchModelShots" BinaryKey="WixCA" DllEntry="WixShellExec" Impersonate="yes" />
+
+    <!-- Own wizard artwork, generated by tools/make_installer_art.py. -->
+    <WixVariable Id="WixUIBannerBmp" Value="$(sys.SOURCEFILEDIR)banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(sys.SOURCEFILEDIR)dialog.bmp" />
+
+    <UIRef Id="WixUI_InstallDir" />
+    <UI>
+      <!-- A higher Order wins over the stock WixUI_InstallDir navigation. -->
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="InstallDirDlg" Order="2">NOT Installed AND NOT (WIX_UPGRADE_DETECTED AND PREVIOUSFOLDER)</Publish>
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="3">NOT Installed AND WIX_UPGRADE_DETECTED AND PREVIOUSFOLDER</Publish>
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="2">1</Publish>
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" Order="3">NOT Installed AND WIX_UPGRADE_DETECTED AND PREVIOUSFOLDER</Publish>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchModelShots">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed</Publish>
+    </UI>
+  </Product>
+</Wix>

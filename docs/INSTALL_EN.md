@@ -4,15 +4,36 @@ Russian version: [INSTALL.md](INSTALL.md)
 
 Developed by [centerAI.eu](https://centerai.eu). The program also has built-in help (in Russian): menu "Справка" → "Справка" (F1).
 
-Model Shots turns a 3D model into product-page images: front, side, back, top, bottom and three-quarter angle. Nothing has to be installed: the program comes in an ordinary ZIP archive, you just unpack it and run `ModelShots.exe`. Windows 10 or 11 (64-bit) is required. The program interface is in Russian; button names are given below in quotes exactly as they appear on screen, with a translation.
+Model Shots turns a 3D model into product-page images: front, side, back, top, bottom and three-quarter angle. Windows 10 or 11 (64-bit) is required. The program interface is in Russian; button names are given below in quotes exactly as they appear on screen, with a translation.
+
+A detailed illustrated Word guide: [Model_Shots_User_Guide_EN.docx](Model_Shots_User_Guide_EN.docx) (it is also in the program folder).
 
 ![Model Shots main window](images/main.png)
 
-## 1. Download
+## Two ways to get the program
+
+It is the same program with the same settings either way (settings are stored in the Windows registry).
+
+- **The `.msi` installer (recommended for most people).** See the next section.
+- **The portable ZIP archive.** Nothing is installed: unpack and run. Steps 1 to 3 below.
+
+## The .msi installer
+
+1. Open <https://github.com/Lightwell-bg/model-shots/releases/latest> in your browser and scroll down to the "Assets" block.
+2. Click the file `ModelShots-1.0.2-win64.msi` (a newer version will have different numbers). It is about 75 MB and appears in your "Downloads" folder.
+3. Double-click the downloaded file. The setup wizard opens; it is in Russian. No administrator rights are needed: the program is installed only for your user.
+4. If the blue "Windows protected your PC" window appears (the program is not digitally signed), click "More info", then "Run anyway".
+5. Click "Далее" (Next) to go through the pages. You can keep the suggested folder, `%LOCALAPPDATA%\Programs\Model Shots`. If you choose another one, take a new, separate folder, not the folder with the unpacked ZIP version: otherwise uninstalling would remove the program files there, including `config.ini`.
+6. On the page that says the wizard is ready to install, click "Установить" (Install) and wait until it finishes.
+7. On the last page the box that starts the program is already ticked (untick it if you do not want that). Click "Готово" (Finish). What should appear: "Model Shots" shortcuts in the Start menu and on the desktop.
+
+You do not need `vc_redist`: the Microsoft libraries are included. F3D and both Word guides are in the program folder. If you chose another folder and want to find it (for example to edit `config.ini`), right-click the "Model Shots" desktop shortcut and choose "Open file location".
+
+## 1. Download the ZIP archive
 
 1. Open this page in your browser: <https://github.com/Lightwell-bg/model-shots/releases/latest>
 2. Scroll down to the "Assets" block, under the version description.
-3. Click the file `ModelShots-<version>-win64.zip` (the latest one, for example `ModelShots-1.0.1-win64.zip`; not "Source code"). What should happen: the browser starts downloading and this file appears in the downloads list (about 115 MB, because everything needed, including the F3D viewer, is inside).
+3. Click the file `ModelShots-<version>-win64.zip` (the latest one, for example `ModelShots-1.0.2-win64.zip`; not "Source code"). What should happen: the browser starts downloading and this file appears in the downloads list (about 115 MB, because everything needed, including the F3D viewer, is inside).
 4. Wait for the download to finish. The file lands in your "Downloads" folder.
 
 If the browser says the file may be harmful, that is because the program is not digitally signed: choose "Keep". You can scan the file with your antivirus.
@@ -21,17 +42,17 @@ If the browser says the file may be harmful, that is because the program is not 
 
 The program cannot run from inside the archive: unpack it first.
 
+Already have an older version? If you changed its `config.ini`, first copy that file somewhere else, or unpack the new version into a new folder. If you unpack over the old one, Windows asks about replacing files: "Replace the files in the destination" replaces `config.ini` too.
+
 1. Open the "Downloads" folder (File Explorer, "Downloads" in the left list).
 2. Right-click the downloaded `ModelShots-…-win64.zip` and choose "Extract All…".
-3. In the "Extract Compressed (Zipped) Folders" window click "Browse…", pick a place for the program, for example "Documents", or create a folder `C:\Programs\ModelShots`. Do not choose "Program Files": the program would not be allowed to save its settings there.
-4. Click "Extract". What should appear: a `ModelShots` folder opens, containing `ModelShots.exe`, `README.txt`, `vc_redist.x64.exe`, the `f3d` folder and more.
-
-If Windows asks about replacing files, you are unpacking over an older version. Click "Replace the files in the destination".
+3. In the "Extract Compressed (Zipped) Folders" window click "Browse…", pick a place for the program, for example "Documents", or create a folder `C:\Programs\ModelShots`. Do not choose "Program Files": editing the `config.ini` settings file there would require administrator rights.
+4. Click "Extract". What should appear: a `ModelShots` folder opens, containing `ModelShots.exe`, `README.txt`, `vc_redist.x64.exe`, the guides `Model_Shots_User_Guide_EN.docx` and `Model_Shots_User_Guide_RU.docx`, the `f3d` folder and more.
 
 ## 3. Start the program
 
 1. In the `ModelShots` folder double-click `ModelShots.exe` (the blue cube icon).
-2. What should appear: a "Model Shots" window with four cards on the left ("1 Модель" = Model, "2 Ракурс" = Angle, "3 Виды" = Views, "4 Сохранение" = Saving) and an empty right part.
+2. What should appear: a "Model Shots" window with the cards "1 Модель" (Model), "2 Ракурс" (Angle) and "3 Виды" (Views) on the left, and on the right an empty "Результат" (Result) block with the card "4 Сохранение" (Saving) below it.
 
 ### If Windows says "Windows protected your PC"
 
@@ -80,11 +101,20 @@ Colours come from the model file. STL stores no colours, so it is grey. An OBJ f
 
 ## 6. Updating
 
-1. Download the new version the same way as in step 1.
-2. Unpack it into a new folder next to the old one, or over the old one (step 2). The program settings (output folder, recent models) are stored in the Windows registry, not in the program folder, so they are kept.
-3. If you edited `config.ini` next to the program, copy your values into the new one.
+**`.msi` installation:** run the newer `.msi`. It replaces the old version; your settings and an edited `config.ini` are kept. The folder page is not shown during an update: the program stays in its previous folder.
+
+**ZIP version:**
+
+1. If you edited `config.ini` next to the program, first copy that file somewhere else.
+2. Download the new version the same way as in step 1.
+3. Unpack it into a new folder next to the old one (safer), or over the old one (step 2). The program settings (output folder, recent models) are stored in the Windows registry, not in the program folder, so they are kept.
+4. If you edited `config.ini`, copy your values into the new file.
 
 ## 7. Uninstalling
+
+**`.msi` installation:** Windows "Settings" → "Apps" → "Installed apps" (Windows 11) or "Apps & features" (Windows 10) → "Model Shots" → "Uninstall".
+
+**ZIP version:**
 
 1. Optional: in the program choose "Настройки" → "Сбросить настройки…" and click "Да" (Yes) to clear the stored settings.
 2. Close the program and delete the `ModelShots` folder (right-click → "Delete").
@@ -94,11 +124,11 @@ Colours come from the model file. STL stores no colours, so it is grey. An OBJ f
 
 | What you see | What to do |
 |---|---|
-| "F3D не найден" (F3D not found) at the bottom of the window, "Сохранить рендеры" is greyed out | Menu "Настройки" → "Указать F3D…", choose `f3d\bin\f3d.exe` inside the program folder, for example `C:\Programs\ModelShots\f3d\bin\f3d.exe`. If there is no `f3d` folder you downloaded the wrong archive or did not unpack everything: download the latest `ModelShots-…-win64.zip` again |
-| The program does not start, "MSVCP140.dll was not found" | Run `vc_redist.x64.exe` (see step 3) |
+| "F3D не найден — укажите f3d.exe" (F3D not found, set f3d.exe) at the bottom of the window; after you click "Сохранить рендеры" (Save renders) no images are saved and "Не найден f3d.exe — укажите его кнопкой «Указать f3d.exe…»." (f3d.exe not found, set it with the "Указать f3d.exe…" button) appears | Menu "Настройки" → "Указать F3D…", choose `f3d\bin\f3d.exe` inside the program folder, for example `C:\Programs\ModelShots\f3d\bin\f3d.exe`. If there is no `f3d` folder: after an `.msi` installation, run the `.msi` again and choose "Восстановить" (Repair), or uninstall the program and install it again. ZIP version: download the archive again and unpack all of it into a new folder |
+| The program does not start, "MSVCP140.dll was not found" (ZIP version only) | Run `vc_redist.x64.exe` (see step 3) |
 | Blue "Windows protected your PC" window | "More info" → "Run anyway" (see step 3) |
 | The model is grey | STL stores no colours. Export USDZ, 3MF or GLB for colour (see "Model colours") |
 | The model lies on its side or faces away | Card "2 Ракурс": change "Верх модели" and "Фронт смотрит в", or turn the model in "Открыть 3D-просмотр" and press Ctrl+Shift+S |
-| Antivirus deleted or blocked a file | The program is unsigned, so antivirus software is sometimes suspicious. Add the `ModelShots` folder to the antivirus exclusions and unpack the archive again. The source code is open: <https://github.com/Lightwell-bg/model-shots> |
+| Antivirus deleted or blocked a file | The program is unsigned, so antivirus software is sometimes suspicious. Make sure the file came from the [official release page](https://github.com/Lightwell-bg/model-shots/releases), download it again and look at what exactly was detected. If it is a false alarm, restore only that file. If in doubt, do not run it and report it at <https://github.com/Lightwell-bg/model-shots/issues> |
 | Error on start from the archive, files missing | Unpack the archive first (step 2) |
 | Anything else | Menu "Вид" → "Журнал" shows details. Describe the problem at <https://github.com/Lightwell-bg/model-shots/issues> and attach the log text |

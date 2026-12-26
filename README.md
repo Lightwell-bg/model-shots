@@ -11,13 +11,20 @@ Russian version: [README_RU.md](README_RU.md) | Developer quick start (Russian):
 
 ## Download & install
 
-Version 1.0.1 for Windows 10/11 (64-bit), no installer: download the ZIP, unpack it, run `ModelShots.exe`. The program has built-in offline help: "Справка" → "Справка" (F1). Drag the divider between the left and right columns to resize them (the layout is remembered); hover or click a small "?" badge next to a title for a quick hint.
+Version 1.0.2 for Windows 10/11 (64-bit). Two ways, with the same program and settings (Windows registry): the `.msi` installer (recommended for most people) or the portable ZIP. The program has built-in offline help: "Справка" → "Справка" (F1). Drag the divider between the left and right columns to resize them (the layout is remembered); hover or click a small "?" badge next to a title for a quick hint.
 
-1. Download the latest `ModelShots-<version>-win64.zip` (for example `ModelShots-1.0.1-win64.zip`) from the [latest release](https://github.com/Lightwell-bg/model-shots/releases/latest) ("Assets" list).
-2. Unpack it (right-click, "Extract All…") and start `ModelShots.exe`. F3D is already inside the package.
-3. Step-by-step guide for non-technical users (SmartScreen warning, `vc_redist`, first renders, troubleshooting): [docs/INSTALL_EN.md](docs/INSTALL_EN.md) (English) | [docs/INSTALL.md](docs/INSTALL.md) (Russian). The program interface itself is in Russian.
+**Installer (`.msi`).** Download `ModelShots-1.0.2-win64.msi` from the [latest release](https://github.com/Lightwell-bg/model-shots/releases/latest) ("Assets" list) and run it. It installs for the current user only, needs no administrator rights, default folder `%LOCALAPPDATA%\Programs\Model Shots` (can be changed in the wizard). The wizard is in Russian ("Далее" = Next, "Установить" = Install, "Готово" = Finish) and creates "Model Shots" shortcuts in the Start menu and on the desktop. No `vc_redist` needed. Update: run a newer `.msi` (settings and an edited `config.ini` are kept). Remove: Windows Settings → Apps → Installed apps (Windows 11) or Apps & features (Windows 10) → Model Shots → Uninstall.
 
-The program is unsigned, so Windows SmartScreen may warn on the first start: "More info" → "Run anyway".
+**Portable ZIP.** Download `ModelShots-1.0.2-win64.zip` from the same list, unpack it (right-click, "Extract All…") and start `ModelShots.exe`. On a clean computer run `vc_redist.x64.exe` from the program folder once.
+
+F3D and the Word guides are in the program folder either way.
+
+User documentation:
+
+- User guide (Word): [docs/Model_Shots_User_Guide_EN.docx](docs/Model_Shots_User_Guide_EN.docx) (English) | [docs/Model_Shots_User_Guide_RU.docx](docs/Model_Shots_User_Guide_RU.docx) (Russian).
+- Step-by-step installation guide: [docs/INSTALL_EN.md](docs/INSTALL_EN.md) (English) | [docs/INSTALL.md](docs/INSTALL.md) (Russian). The program interface itself is in Russian.
+
+The program and the installer are unsigned, so Windows SmartScreen may warn: "More info" → "Run anyway".
 
 ## About
 
@@ -54,10 +61,15 @@ src/                                application code
 res/                                app icon, Windows version resource template, Qt resource
 tests/                              Qt tests, fake F3D, real F3D test
 tools/                              make_test_models.py, check_renders.py, check_colors.py, make_icon.py
+  make_user_guide.py                builds the Word guides (text: user_guide_ru.py, user_guide_en.py)
+  make_installer_art.py             draws the MSI wizard pictures (installer/*.bmp)
+installer/                          MSI sources: Product.wxs, Russian strings, wizard bitmaps
 bin/package.ps1                     packaging script (release ZIP)
+bin/make_msi.ps1                    builds the .msi installer from the release ZIP
 licenses/                           LGPL-3.0 and GPL-3.0 texts (Qt)
 docs/QUICK_START.md                 developer quick start (Russian)
 docs/INSTALL.md, docs/INSTALL_EN.md user installation guides (Russian, English)
+docs/Model_Shots_User_Guide_*.docx  illustrated Word user guides (Russian, English), also in the package
 LICENSE, THIRD_PARTY_NOTICES.md     MIT licence of the project; Qt, F3D, vc_redist notices
 .github/workflows/ci.yml            CI: build + tests on windows-latest
 ```
@@ -126,7 +138,7 @@ If nothing is found, click "Указать f3d.exe…" and choose `f3d.exe` (for
 
 ## User guide: open a model, choose the front, save the PNGs
 
-The window has four numbered cards on the left and the result on the right (six thumbnails and a collapsed "Журнал" log).
+The window has numbered cards 1-3 on the left; on the right are the result (six thumbnails and a collapsed "Журнал" log) and, under it, card "4 Сохранение".
 
 1. Start `ModelShots.exe`.
 2. Card "1 Модель": click "Открыть модель…" and choose a model file (`.stl .obj .ply .glb .gltf .3mf .fbx .dae .stp .step .usdz .usd .usda .usdc`), or drag a single file anywhere into the window (the dashed frame "Перетащите 3D-модель сюда (STL, OBJ, PLY, GLB, 3MF, USDZ, STEP…)" turns blue while you drag). The file name, its folder, size and a colour hint ("STL без цвета — нейтральный серый" or "Цвета и материалы из файла") appear below the frame. For an OBJ whose `.mtl` is missing or defines only one material, an amber warning appears under the hint (and in the log): the model will be grey / one-coloured. If the same folder holds a file with the same name and a colour-capable format (`.usdz`, `.3mf`, `.glb`, `.gltf`, `.usd`, `.usda`, `.usdc`, `.fbx`, `.dae`, `.ply`, searched in this order), a line "Рядом есть Model.usdz — в нём могут быть цвета." and the button "Открыть Model.usdz" appear under the OBJ hints; the button loads that file exactly like "Открыть модель…".
@@ -227,7 +239,7 @@ The only external component is F3D, a local program: no accounts, no API keys, n
 
 ## Packaging
 
-After a successful build, in the same PowerShell window where the Visual Studio developer shell is enabled (step 4; without it windeployqt cannot find the MSVC runtime and prints "VCINSTALLDIR is not set"), from the project root:
+After a successful build, in the same PowerShell window where the Visual Studio developer shell is enabled (step 4; without it windeployqt cannot find the MSVC runtime and prints "VCINSTALLDIR is not set"; the script then stops because `vc_redist.x64.exe` or `dxcompiler.dll` is missing), from the project root:
 
 ```powershell
 # default: F3D from D:\Tools\F3D\F3D-4.0.1-Windows-x86_64 bundled as f3d\bin\f3d.exe
@@ -241,6 +253,20 @@ After a successful build, in the same PowerShell window where the Visual Studio 
 
 # release archive dist\ModelShots-<version>-win64.zip (fails if it already exists)
 .\bin\package.ps1 -Release
+```
+
+The package also contains the two Word guides from `docs\`. To build the `.msi` installer, run after `.\bin\package.ps1 -Release` (the first run downloads the pinned WiX 3.14.1 tools into `build\tools`):
+
+```powershell
+.\bin\make_msi.ps1
+```
+
+To regenerate the guides (needs `python-docx` and `pillow`; `--update-toc` needs installed Microsoft Word):
+
+```powershell
+.venv\Scripts\Activate.ps1
+pip install python-docx pillow
+python tools\make_user_guide.py --update-toc
 ```
 
 Close `ModelShots.exe` started from `dist\ModelShots\` first: the script stops with "Close the programs running from ..." and deletes nothing while it runs.
