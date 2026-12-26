@@ -10,6 +10,7 @@
 //   an approved one is replaced via QSaveFile only if its size+mtime still match the stamp
 //   taken at confirmation. A failed or cancelled view never touches an existing target file.
 
+#include "LazyText.h"
 #include "ViewPresets.h"
 
 #include <QDateTime>
@@ -35,7 +36,8 @@ struct ViewResult {
     View view = View::Front;
     Status status = Status::Pending;
     QString targetPath;
-    QString message;   // Russian, user-facing reason or details
+    QString message;   // user-facing reason or details, in the language of the run
+    LazyText messageText;  // the same, translated on demand (may be empty)
 };
 
 // Identity of a file the user approved for overwriting: size + modification time (UTC, ms).
@@ -65,12 +67,13 @@ struct LoadedBounds {
     bool ok = false;
     Bounds bounds;
     QString error;
+    LazyText errorText;
 };
 
 // Outcome of validating and publishing one staged PNG (computed in a worker thread).
 struct PublishOutcome {
     ViewResult::Status status = ViewResult::Status::Failed;
-    QString message;
+    LazyText text;
 };
 
 class RenderJob : public QObject {
@@ -111,7 +114,7 @@ public:
     void setBeforeCommitHook(std::function<void(View)> hook) { m_beforeCommitHook = std::move(hook); }
 
 signals:
-    // done = finished views (any outcome), total = number of selected views; status = short Russian text.
+    // done = finished views (any outcome), total = number of selected views; status = short text.
     void progress(int done, int total, const QString& status);
     void finished(bool allSaved);
 
@@ -122,7 +125,7 @@ private:
     void startProbe();
     void onProbeFinished(int exitCode, QProcess::ExitStatus status);
     void onProbeError(QProcess::ProcessError error);
-    void failAllViews(const QString& message);
+    void failAllViews(const LazyText& message);
     void cleanupProbe();
     // Incremental probe output handling: lines are split on '\n' in bytes before decoding,
     // the first "Scene bounding box" line is captured, only a bounded tail is kept for errors.
@@ -132,12 +135,13 @@ private:
     void onProcessFinished(int exitCode, QProcess::ExitStatus status);
     void onProcessError(QProcess::ProcessError error);
     void onTimeout();
-    void completeView(ViewResult::Status status, const QString& message);
+    void completeView(ViewResult::Status status, const LazyText& message);
     void commitView();
     void onCommitDone();
-    void skipRemaining(int fromIndex, const QString& reason);
+    void skipRemaining(int fromIndex, const LazyText& reason);
     void finish();
     void cleanupProcess();
+    static LazyText preflightText(const RenderRequest& request);  // empty = OK
     QString tailOfOutput() const;
     static bool looksLikeLoadFailure(const QString& output);
 
@@ -163,7 +167,7 @@ private:
     bool m_timedOut = false;
     bool m_viewClosed = false;
     bool m_abortRest = false;
-    QString m_abortReason;
+    LazyText m_abortReason;
 };
 
 QString statusText(ViewResult::Status s);

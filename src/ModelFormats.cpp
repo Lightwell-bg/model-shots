@@ -1,6 +1,7 @@
 #include "ModelFormats.h"
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -26,7 +27,7 @@ bool isSupportedModel(const QString& path) {
 QString modelDialogFilter() {
     QStringList patterns;
     for (const QString& s : supportedSuffixes()) patterns << QStringLiteral("*.") + s;
-    return QStringLiteral("3D-модели (%1)").arg(patterns.join(u' '));
+    return QCoreApplication::translate("ModelFormats", "3D-модели (%1)").arg(patterns.join(u' '));
 }
 
 MaterialMode materialModeFor(const QString& path) {
@@ -170,20 +171,27 @@ ObjMaterialInfo objMaterialInfo(const QString& objPath) {
     return info;
 }
 
-QString objMaterialHint(const QString& objPath) {
-    const ObjMaterialInfo info = objMaterialInfo(objPath);
+QString objMaterialHint(const QString& objPath) { return objMaterialHint(objMaterialInfo(objPath)); }
+
+QString objMaterialHint(const ObjMaterialInfo& info) {
     if (info.mtllibs.isEmpty()) return {};
     // A budget or scan limit was hit: the picture is incomplete, so no definitive warning.
     if (info.scanIncomplete) return {};
     if (!info.mtlFound)
-        return QStringLiteral("Файл материалов %1 не найден — модель будет серой.").arg(info.missingName);
+        return QCoreApplication::translate("ModelFormats",
+                                           "Файл материалов %1 не найден — модель будет серой.")
+            .arg(info.missingName);
     if (info.materialNames.size() >= 2) return {};
-    const QString advice = QStringLiteral("Для цветной модели экспортируйте USDZ, GLB или 3MF.");
+    const QString advice = QCoreApplication::translate("ModelFormats",
+                                                       "Для цветной модели экспортируйте USDZ, GLB или 3MF.");
     if (info.materialNames.isEmpty())
-        return QStringLiteral("В %1 нет материалов — модель будет одноцветной. %2").arg(info.mtlName, advice);
+        return QCoreApplication::translate("ModelFormats",
+                                           "В %1 нет материалов — модель будет одноцветной. %2")
+            .arg(info.mtlName, advice);
     if (!info.texturedMaterials.isEmpty()) return {};  // one material, but with a texture map
-    return QStringLiteral("В %1 найден только один материал (%2) без текстуры — скорее всего, модель будет "
-                          "одноцветной. %3")
+    return QCoreApplication::translate("ModelFormats",
+                                       "В %1 найден только один материал (%2) без текстуры — скорее всего, "
+                                       "модель будет одноцветной. %3")
         .arg(info.mtlName, info.materialNames.first(), advice);
 }
 

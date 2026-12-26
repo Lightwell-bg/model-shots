@@ -1,5 +1,6 @@
 #include "AppConfig.h"
 #include "HelpBadge.h"
+#include "Language.h"
 #include "MainWindow.h"
 #include "Theme.h"
 #include "testmodels.h"
@@ -12,6 +13,7 @@
 #include <QDialog>
 #include <QDragEnterEvent>
 #include <QGuiApplication>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QDropEvent>
 #include <QFileInfo>
@@ -1046,12 +1048,16 @@ private slots:
     // Documentation screenshots with REAL F3D renders. Run the test exe directly with
     // QT_QPA_PLATFORM=windows (offscreen has no fonts): MODELSHOTS_REAL_SHOTS = output folder,
     // MODELSHOTS_F3D = f3d.exe, MODELSHOTS_SHOT_MODEL = a coloured model (e.g. asym_colors.usdz).
-    // Writes main.png and menu.png.
+    // Writes main.png and menu.png. MODELSHOTS_SHOT_LANG=en makes the English set.
     void docScreenshots() {
         const QString dir = qEnvironmentVariable("MODELSHOTS_REAL_SHOTS");
         const QString f3d = qEnvironmentVariable("MODELSHOTS_F3D");
         const QString model = qEnvironmentVariable("MODELSHOTS_SHOT_MODEL");
         if (dir.isEmpty() || f3d.isEmpty() || model.isEmpty()) return;
+        Language language = Language::Russian;
+        parseLanguageCode(qEnvironmentVariable("MODELSHOTS_SHOT_LANG"), &language);
+        setLanguage(language);  // before the window is built, as in main()
+        const auto restore = qScopeGuard([] { setLanguage(Language::Russian); });
         Harness h;
         h.window.setF3dPath(f3d);
         h.window.resize(1100, 760);
@@ -1079,14 +1085,16 @@ private slots:
         h.window.resize(1700, 950);
         QTest::qWait(500);
         QVERIFY(h.window.grab().save(dir + QStringLiteral("/ui_wide.png")));
+        h.window.resize(h.window.minimumSize());
+        QTest::qWait(500);
+        QVERIFY(h.window.grab().save(dir + QStringLiteral("/ui_min.png")));
         h.window.resize(1100, 760);
         h.window.move(40, 40);
         QTest::qWait(500);
         {
-            const auto badges = h.window.findChildren<HelpBadge*>();
-            HelpBadge* badge = nullptr;
-            for (HelpBadge* b : badges)
-                if (b->isVisible() && b->toolTip().contains(QStringLiteral("Ракурс — это"))) badge = b;
+            // The badge next to the title of card 2 (found without relying on the language).
+            HelpBadge* badge =
+                h.child<QRadioButton>("axisModeRadio")->parentWidget()->findChildren<HelpBadge*>().value(0);
             QVERIFY(badge);
             QEnterEvent enter(QPointF(4, 4), QPointF(4, 4), QPointF(4, 4));
             QApplication::sendEvent(badge, &enter);
@@ -1113,9 +1121,7 @@ private slots:
 
         // Card "3 Виды" on its own: scroll the left column until it is fully visible, then crop it.
         {
-            QLabel* count = nullptr;
-            for (QLabel* l : h.window.findChildren<QLabel*>())
-                if (l->text() == QStringLiteral("Выбрано 6 из 6")) count = l;
+            auto* count = h.child<QLabel>("viewCountLabel");
             QVERIFY(count);
             QWidget* card = count->parentWidget();
             auto* bar = h.child<QScrollArea>("leftScroll")->verticalScrollBar();
@@ -1148,6 +1154,26 @@ private slots:
         }
         menu->hide();
         QVERIFY(shot.save(dir + QStringLiteral("/menu.png")));
+
+        // Menu "Settings" with the language submenu open.
+        {
+            auto* settingsMenu = h.child<QMenu>("menu_settings");
+            auto* languageMenu = h.child<QMenu>("menu_language");
+            settingsMenu->popup(bar->mapToGlobal(bar->actionGeometry(settingsMenu->menuAction()).bottomLeft()));
+            QTest::qWait(300);
+            const QRect item = settingsMenu->actionGeometry(languageMenu->menuAction());
+            languageMenu->popup(settingsMenu->mapToGlobal(item.topRight()));
+            QTest::qWait(300);
+            QPixmap langShot = h.window.grab();
+            {
+                QPainter p(&langShot);
+                p.drawPixmap(h.window.mapFromGlobal(settingsMenu->pos()), settingsMenu->grab());
+                p.drawPixmap(h.window.mapFromGlobal(languageMenu->pos()), languageMenu->grab());
+            }
+            languageMenu->hide();
+            settingsMenu->hide();
+            QVERIFY(langShot.save(dir + QStringLiteral("/menu_language.png")));
+        }
 
         // Built-in help window.
         h.child<QAction>("action_help")->trigger();

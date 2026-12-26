@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(ModelShots VERSION 1.0.2 LANGUAGES CXX)
+project(ModelShots VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -12,6 +12,12 @@ if(DEFINED ENV{QT_ROOT_DIR})
 endif()
 
 find_package(Qt6 6.8 REQUIRED COMPONENTS Widgets Concurrent Test)
+find_package(Qt6 6.8 QUIET COMPONENTS LinguistTools)
+if(NOT Qt6LinguistTools_FOUND)
+    message(FATAL_ERROR "Qt6 LinguistTools (lrelease) not found: the English translation cannot be "
+                        "built. Install the Qt 'qttools' package of the same Qt version "
+                        "(aqt install-qt ... --archives qtbase qttools qttranslations).")
+endif()
 qt_standard_project_setup()
 # qt_standard_project_setup() does not enable AUTORCC: res/resources.qrc (window icon, built-in help
 # page) is only compiled into the exe and the tests when this is ON.
@@ -44,9 +50,30 @@ add_library(modelshots_core STATIC
     src/MainWindow.h
     src/Theme.cpp
     src/Theme.h
+    src/Language.cpp
+    src/Language.h
+    src/LazyText.h
 )
 target_include_directories(modelshots_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(modelshots_core PUBLIC Qt6::Widgets Qt6::Concurrent)
+
+# Interface translations, embedded in every executable that links the core (windeployqt runs with
+# --no-translations, so nothing is loaded from disk). Russian is the source text; English is
+# translations/modelshots_en.ts. Refresh it after changing tr() texts (from the project root),
+# then translate the new entries; a second run must report no new and no obsolete strings:
+#   D:\Qt\6.8.3\msvc2022_64\bin\lupdate.exe -extensions cpp,h -locations none
+#       -source-language ru_RU -target-language en_GB src -ts translations\modelshots_en.ts
+qt_add_lrelease(TS_FILES translations/modelshots_en.ts QM_FILES_OUTPUT_VARIABLE MS_QM_FILES)
+qt_add_resources(modelshots_core ms_i18n PREFIX /i18n BASE ${CMAKE_CURRENT_BINARY_DIR}
+    FILES ${MS_QM_FILES})
+# Qt's own Russian texts (Yes/No buttons, text context menus).
+set(MS_QTBASE_RU "${Qt6_DIR}/../../../translations/qtbase_ru.qm")
+get_filename_component(MS_QTBASE_RU "${MS_QTBASE_RU}" ABSOLUTE)
+if(NOT EXISTS "${MS_QTBASE_RU}")
+    message(FATAL_ERROR "qtbase_ru.qm not found (${MS_QTBASE_RU}): install the Qt 'qttranslations' package.")
+endif()
+get_filename_component(MS_QTBASE_DIR "${MS_QTBASE_RU}" DIRECTORY)
+qt_add_resources(modelshots_core ms_i18n_qt PREFIX /i18n BASE "${MS_QTBASE_DIR}" FILES "${MS_QTBASE_RU}")
 
 # Window icon (Qt resource) and, on Windows, the exe icon + version info (VERSIONINFO).
 set(MS_EXTRA_SOURCES res/resources.qrc)

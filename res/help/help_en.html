@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Model Shots Help</title>
+<style>
+body { font-family: 'Segoe UI'; font-size: 11pt; color: #101828; }
+h1 { font-size: 20pt; color: #101828; margin-bottom: 2px; }
+h2 { font-size: 15pt; color: #2563EB; margin-top: 26px; margin-bottom: 6px; }
+h3 { font-size: 12pt; color: #101828; margin-top: 14px; margin-bottom: 4px; }
+p, li { line-height: 140%; }
+a { color: #2563EB; }
+th { background-color: #EEF2FF; color: #101828; text-align: left; }
+code { font-family: Consolas; background-color: #F2F4F7; }
+.muted { color: #667085; }
+</style>
+</head>
+<body>
+
+<h1>Model Shots</h1>
+<p class="muted">Version {{VERSION}}. The help works without the internet.</p>
+<p>Model Shots turns a 3D model into pictures for a product page: front, side, back, top, bottom and at an angle. You open a model, choose where its front is, and save up to six PNG files. The pictures are drawn by the F3D program, which is already included.</p>
+
+<p><b>Contents:</b>
+<a href="#quick">Quick start</a> ·
+<a href="#angle">Front view</a> ·
+<a href="#views">Views</a> ·
+<a href="#colors">Colours and formats</a> ·
+<a href="#saving">Saving files</a> ·
+<a href="#menu">Menus and shortcuts</a> ·
+<a href="#settings">Settings</a> ·
+<a href="#trouble">Troubleshooting</a> ·
+<a href="#about">About</a></p>
+
+<h2><a name="quick"></a>Quick start</h2>
+<ol>
+<li><b>Open a model.</b> In the “1 Model” card press “Open model…” and choose a file, or simply drag the model file into the program window. The file name, folder, size and a note about colour appear under the frame.</li>
+<li><b>Check the front view.</b> In the “2 Front view” card set which way is up on the model and where its front faces. The “By axes” values usually fit at once. If the model lies on its side or shows its back, change them or choose “As in 3D viewer” (more below).</li>
+<li><b>Tick the views.</b> In the “3 Views” card keep the ticks on the views you need. All six are selected by default.</li>
+<li><b>Choose a folder.</b> In the “4 Saving” card press “Choose folder…” and say where to put the pictures, for example “Documents”.</li>
+<li><b>Press “Save renders”.</b> A thin progress bar shows how the work is going. If the folder already has files with these names, the program first asks permission to overwrite them.</li>
+<li><b>Look at the result.</b> Thumbnails appear on the right. Click a thumbnail to open the full picture. The finished files are in the chosen folder.</li>
+</ol>
+<p class="muted">Next to card titles and some options there is a “?” mark: move the pointer over it (or click it) and a short hint appears at once. The border between the left and right columns can be dragged with the mouse to change their width; the program remembers it.</p>
+<p class="muted">Tip: the “Cancel” button is visible only while the program works; it stops the saving. Details of the work are in the “Log” (Ctrl+L). The language is changed in “Settings” → “Язык / Language”.</p>
+
+<h2><a name="angle"></a>Front view</h2>
+<p>The front view decides which side of the model counts as its front. You can set it in two ways.</p>
+
+<h3>By axes</h3>
+<p>This is the default mode.</p>
+<ul>
+<li><b>Model up</b>: the axis that points up. <code>+Y</code> and <code>+Z (CAD, Fusion)</code> are available. STL, 3MF, PLY and STEP are usually made with <code>+Z</code> up, while OBJ, GLB/GLTF, FBX, DAE and USD/USDZ use <code>+Y</code>.</li>
+<li><b>Front faces</b>: the axis the front of the model is turned towards. The list holds only the axes perpendicular to the up axis.</li>
+</ul>
+<p>If the model lies on its side, change “Model up”; if it shows its back, change “Front faces”. The program remembers the choice separately for each file type (STL, OBJ and so on).</p>
+
+<h3>As in 3D viewer</h3>
+<p>Handy when you do not know the axes of the model, or need an unusual front.</p>
+<ol>
+<li>Press the “Open 3D viewer” button (or F5). A separate F3D window opens with your model.</li>
+<li>Turn the model with the mouse as it should look from the front.</li>
+<li>Without closing the F3D window, press <b>Ctrl+Shift+S</b> in it.</li>
+<li>A green line “Front view received” appears in the program, and the “As in 3D viewer” mode switches on by itself.</li>
+</ol>
+<p>You may leave the F3D window open: turn the model differently and press Ctrl+Shift+S again. The “Snap to the nearest axis” tick (on by default) rounds the received view to the nearest model axes, so the pictures come out straight even if you did not turn the model perfectly. Turn it off if you need the view exactly as in the F3D window.</p>
+<p>After another model is loaded the received view is dropped and the program returns to “By axes”. If you press “Save renders” in the “As in 3D viewer” mode before a view has been received, the program reminds you to turn the model and press Ctrl+Shift+S.</p>
+
+<h2><a name="views"></a>Views</h2>
+<table border="1" cellspacing="0" cellpadding="6" width="100%" style="border-color:#E2E5EA;">
+<tr><th>View</th><th>File</th><th>What the picture shows</th></tr>
+<tr><td>Front</td><td><code>&lt;model&gt;_front.png</code></td><td>The model from the front, from the side its “front” faces.</td></tr>
+<tr><td>Side (right)</td><td><code>&lt;model&gt;_side.png</code></td><td>The right side of the model when you look at it from the front.</td></tr>
+<tr><td>Back</td><td><code>&lt;model&gt;_back.png</code></td><td>The side opposite the “front”.</td></tr>
+<tr><td>Top</td><td><code>&lt;model&gt;_top.png</code></td><td>The view from above. The back of the model is at the top of the picture.</td></tr>
+<tr><td>Bottom</td><td><code>&lt;model&gt;_bottom.png</code></td><td>The view from below. The front of the model is at the top of the picture.</td></tr>
+<tr><td>Angle ¾</td><td><code>&lt;model&gt;_angle.png</code></td><td>Three quarters: from the front right and slightly above (about 25 degrees).</td></tr>
+</table>
+
+<h3>Same scale and margins</h3>
+<p>The camera is always orthographic (no perspective distortion), and all selected views share one scale. The largest view takes about 90 % of the frame, leaving margins of at least 5 % on each side. The scale is calculated from the set of selected views, so if you select, say, only two views, it may differ a little from the “all six” set. Pictures are 1080×1080 pixels by default (change it in <code>config.ini</code>).</p>
+
+<h2><a name="colors"></a>Colours and formats</h2>
+<p>Supported formats: STL, OBJ (with MTL), PLY, GLB, GLTF, 3MF, FBX, DAE, STEP/STP, USD/USDA/USDC/USDZ. Colours are taken from the model file.</p>
+<table border="1" cellspacing="0" cellpadding="6" width="100%" style="border-color:#E2E5EA;">
+<tr><th>Format</th><th>Colours from the file</th><th>Default up</th><th>Default front</th></tr>
+<tr><td>STL</td><td>no, neutral grey</td><td>+Z</td><td>-Y</td></tr>
+<tr><td>PLY</td><td>yes (vertex colours)</td><td>+Z</td><td>-Y</td></tr>
+<tr><td>OBJ</td><td>yes, if the <code>.mtl</code> file is next to it</td><td>+Y</td><td>+Z</td></tr>
+<tr><td>GLB / GLTF</td><td>yes</td><td>+Y</td><td>+Z</td></tr>
+<tr><td>3MF</td><td>yes</td><td>+Z</td><td>-Y</td></tr>
+<tr><td>FBX, DAE</td><td>yes</td><td>+Y</td><td>+Z</td></tr>
+<tr><td>STEP / STP</td><td>yes</td><td>+Z</td><td>-Y</td></tr>
+<tr><td>USD, USDA, USDC, USDZ</td><td>yes</td><td>+Y</td><td>+Z</td></tr>
+</table>
+<ul>
+<li><b>STL is grey</b> because this format does not store colours at all. The model is drawn with a neutral grey material.</li>
+<li><b>OBJ + MTL.</b> The material file (<code>.mtl</code>) and the textures it refers to must be in the same folder as the <code>.obj</code>. Otherwise the model has no colours.</li>
+<li><b>OBJ from Fusion often comes out grey or one colour</b>: Fusion writes only one material into the <code>.mtl</code>. The program shows a yellow warning. For a coloured result save the model from Fusion as USDZ, 3MF or GLB (“File” → “Export”, pick the format in the file type list) and open that file.</li>
+<li><b>The “Open …” button.</b> If a file with the same name in a colour format (USDZ, 3MF, GLB, GLTF, USD, USDA, USDC, FBX, DAE or PLY) lies next to an OBJ, a note and a button such as “Open Model.usdz” appear under the frame. Press it and the coloured file opens just as through “Open model…”.</li>
+<li><b>3MF from slicers.</b> Files where colours are given only through “basematerials” or for each triangle separately may look like one colour: this is a limitation of the library inside F3D.</li>
+</ul>
+
+<h2><a name="saving"></a>Saving files</h2>
+<ul>
+<li>Pictures are named after the model: <code>&lt;model&gt;_front.png</code>, <code>_side.png</code>, <code>_back.png</code>, <code>_top.png</code>, <code>_bottom.png</code>, <code>_angle.png</code>. For the model “Case.stl” this is “Case_front.png” and so on.</li>
+<li>They are saved to the folder chosen with “Choose folder…”. The folder is remembered. To open it in Explorer use “File” → “Open folder with renders”.</li>
+<li><b>Overwriting only after confirmation.</b> If files with these names already exist (only the selected views are checked), the program shows the list. “Overwrite” replaces the files, “Cancel” touches nothing.</li>
+<li><b>A failure does not spoil the old file.</b> F3D first draws into a temporary file, the program checks that it is a correct picture of the right size, and only then replaces the old one. If a view fails, the old picture stays as it was.</li>
+<li>If one view fails, the others are still saved. The final window and the thumbnail of the failed view show a red cross with the reason.</li>
+</ul>
+
+<h2><a name="menu"></a>Menus and shortcuts</h2>
+<table border="1" cellspacing="0" cellpadding="6" width="100%" style="border-color:#E2E5EA;">
+<tr><th>Menu</th><th>Item</th><th>Keys</th></tr>
+<tr><td rowspan="6">File</td><td>Open model…</td><td>Ctrl+O</td></tr>
+<tr><td>Recent models (the last 8; “Clear list”)</td><td></td></tr>
+<tr><td>Choose folder for renders…</td><td></td></tr>
+<tr><td>Save renders</td><td>Ctrl+S</td></tr>
+<tr><td>Open folder with renders</td><td></td></tr>
+<tr><td>Exit</td><td>Ctrl+Q</td></tr>
+<tr><td rowspan="2">View</td><td>3D viewer</td><td>F5</td></tr>
+<tr><td>Log (show or hide)</td><td>Ctrl+L</td></tr>
+<tr><td rowspan="3">Settings</td><td>Язык / Language (“Русский” or “English”)</td><td></td></tr>
+<tr><td>Locate F3D…</td><td></td></tr>
+<tr><td>Reset settings…</td><td></td></tr>
+<tr><td rowspan="5">Help</td><td>Help (this window)</td><td>F1</td></tr>
+<tr><td>Developer website (centerAI.eu)</td><td></td></tr>
+<tr><td>Project on GitHub</td><td></td></tr>
+<tr><td>About</td><td></td></tr>
+<tr><td>About Qt</td><td></td></tr>
+</table>
+<p>Menu items are inactive (grey) in the same cases as the matching buttons: for example while saving is running. “Developer website” and “Project on GitHub” open pages in your browser.</p>
+
+<h2><a name="settings"></a>Settings</h2>
+<h3>Interface language</h3>
+<p>Menu “Settings” → “Язык / Language” → “Русский” or “English”. The language changes at once, without a restart, and the open model, view and pictures stay. The program remembers the choice. On the first start Russian is chosen on a Russian Windows and English on any other. The language cannot be changed while pictures are being saved.</p>
+<h3>The config.ini file</h3>
+<p>The render parameters are in the <code>config.ini</code> file next to <code>ModelShots.exe</code> (section <code>[render]</code>). Open it in Notepad, change a value and start the program again. Invalid values are replaced by the standard ones.</p>
+<p>If you chose another folder when installing from the <code>.msi</code> and do not remember it: right-click the “Model Shots” shortcut on the desktop and choose “Open file location”.</p>
+<table border="1" cellspacing="0" cellpadding="6" width="100%" style="border-color:#E2E5EA;">
+<tr><th>Key</th><th>Default</th><th>Meaning</th></tr>
+<tr><td><code>resolution</code></td><td>1080</td><td>size of the square picture in pixels, 256..4096</td></tr>
+<tr><td><code>background</code></td><td>#F2F2F2</td><td>background colour, <code>#RRGGBB</code></td></tr>
+<tr><td><code>stl_color</code></td><td>#B8BCC2</td><td>material colour for STL</td></tr>
+<tr><td><code>stl_metallic</code></td><td>0</td><td>how metallic the STL material is, 0..1</td></tr>
+<tr><td><code>stl_roughness</code></td><td>0.6</td><td>roughness of the STL material, 0..1</td></tr>
+<tr><td><code>frame_fill</code></td><td>0.9</td><td>share of the frame taken by the largest view, 0.3..0.98</td></tr>
+<tr><td><code>anti_aliasing</code></td><td>fxaa</td><td>smoothing: none, fxaa, ssaa or taa</td></tr>
+<tr><td><code>timeout_sec</code></td><td>120</td><td>how many seconds to wait for one view, 5..1800</td></tr>
+</table>
+<h3>What the program remembers</h3>
+<p>The folder for pictures, the path to F3D, the selected views, the axes for each file type, the “Snap to the nearest axis” tick, the language and the list of recent models are kept in the Windows registry (in the current user’s section), not in the program folder. So these settings survive a program update.</p>
+<h3>Locate F3D…</h3>
+<p>Menu “Settings” → “Locate F3D…” (or the “Locate f3d.exe…” button at the bottom of the window) lets you choose the <code>f3d.exe</code> file yourself. Usually you do not need to: it is included in the <code>f3d\bin\</code> folder next to the program, and the program finds it. F3D 4.0.1 is the tested version; another version gets a warning.</p>
+<h3>Reset settings…</h3>
+<p>Menu “Settings” → “Reset settings…” clears, after a confirmation, everything the program has remembered (folder, F3D path, views, axes, recent models). The interface language is kept. The <code>config.ini</code> file is not changed.</p>
+
+<h2><a name="trouble"></a>Troubleshooting</h2>
+<table border="1" cellspacing="0" cellpadding="6" width="100%" style="border-color:#E2E5EA;">
+<tr><th>What you see</th><th>What to do</th></tr>
+<tr><td>At the bottom: “F3D not found — locate f3d.exe”; after “Save renders” no pictures are saved and you see “f3d.exe not found — set it with the “Locate f3d.exe…” button.”</td><td>Menu “Settings” → “Locate F3D…” and choose <code>f3d\bin\f3d.exe</code> in the program folder. If there is no such folder: after an <code>.msi</code> installation run the <code>.msi</code> again and choose “Восстановить” (Repair) (or remove the program and install it again). ZIP version: download the archive again and unpack all of it into a new folder.</td></tr>
+<tr><td>The model is grey</td><td>STL does not store colours. OBJ from Fusion is often one colour. Save the model as USDZ, 3MF or GLB (see “Colours and formats”).</td></tr>
+<tr><td>The model lies on its side or shows its back</td><td>In the “2 Front view” card change “Model up” and “Front faces”, or turn the model in “Open 3D viewer” and press Ctrl+Shift+S.</td></tr>
+<tr><td>Does not start, says MSVCP140.dll or VCRUNTIME140.dll was not found (ZIP version only)</td><td>The computer lacks the Microsoft libraries. Run <code>vc_redist.x64.exe</code> from the program folder once, press “Install”, then open <code>ModelShots.exe</code> again.</td></tr>
+<tr><td>Blue window “Windows protected your PC” (SmartScreen)</td><td>The program has no digital signature. Press “More info”, then “Run anyway”. The window usually appears only on the first start.</td></tr>
+<tr><td>A render hangs or takes very long</td><td>F3D is stopped by the time limit (120 seconds per view by default) and the view is marked as failed. For a very heavy model increase <code>timeout_sec</code> in <code>config.ini</code>. You can also press “Cancel”.</td></tr>
+<tr><td>“Cannot read the model”</td><td>F3D could not open the file. Check that the file is not damaged and opens in another viewer, and that an OBJ has its <code>.mtl</code> next to it. Details are in the “Log” (Ctrl+L).</td></tr>
+<tr><td>Antivirus removed or blocked a file</td><td>The program is not signed, so antivirus software is sometimes suspicious. Make sure the file comes from the <a href="https://github.com/Lightwell-bg/model-shots/releases">official page</a>, download it again and see what exactly was found. If it is a false alarm, restore only that file. In doubt, do not run it and write to the <a href="https://github.com/Lightwell-bg/model-shots/issues">issues page</a>.</td></tr>
+<tr><td>Error when starting straight from the archive</td><td>Unpack the archive first: right-click the ZIP → “Extract All…”.</td></tr>
+</table>
+<p>If nothing helped, open the “Log” (Ctrl+L) and describe the problem at <a href="https://github.com/Lightwell-bg/model-shots/issues">github.com/Lightwell-bg/model-shots/issues</a>, adding the text from the log.</p>
+
+<h2><a name="about"></a>About</h2>
+<p><b>Model Shots</b>, version {{VERSION}}.</p>
+<ul>
+<li><b>Developer:</b> <a href="https://centerai.eu">centerAI.eu</a></li>
+<li><b>Source code and updates:</b> <a href="https://github.com/Lightwell-bg/model-shots">github.com/Lightwell-bg/model-shots</a>. New versions are published on the <a href="https://github.com/Lightwell-bg/model-shots/releases">Releases</a> page; to update after an <code>.msi</code> installation, run the new <code>.msi</code>. ZIP version: if you changed <code>config.ini</code>, first copy that file elsewhere, then unpack the fresh <code>ModelShots-…-win64.zip</code> archive into a new folder. The settings remembered by the program are kept.</li>
+<li><b>Licence:</b> MIT. Qt (LGPLv3) and F3D (BSD-3-Clause) are used; the full licence texts are in the program folder (the files <code>LICENSE</code>, <code>THIRD_PARTY_NOTICES.md</code> and the <code>licenses</code> folder).</li>
+</ul>
+<p class="muted">© 2026 centerAI.eu</p>
+
+</body>
+</html>

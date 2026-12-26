@@ -4,6 +4,7 @@
 #include "ModelFormats.h"
 
 #include <QBuffer>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -36,13 +37,16 @@ bool hasBraces(const QString& s) { return s.contains(u'{') || s.contains(u'}'); 
 
 // Renames `from` to `to` and fails if `to` already exists (never replaces, never falls back
 // to copy+delete like QFile::rename does).
-bool renameNoClobber(const QString& from, const QString& to, QString* error) {
+bool renameNoClobber(const QString& from, const QString& to, LazyText* error) {
 #ifdef Q_OS_WIN
+    const QString source = QDir::toNativeSeparators(from);
+    const QString destination = QDir::toNativeSeparators(to);
     // MoveFileExW without MOVEFILE_REPLACE_EXISTING is an atomic no-clobber rename.
-    if (MoveFileExW(reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(from).utf16()),
-                    reinterpret_cast<LPCWSTR>(QDir::toNativeSeparators(to).utf16()), 0))
+    if (MoveFileExW(reinterpret_cast<LPCWSTR>(source.utf16()),
+                    reinterpret_cast<LPCWSTR>(destination.utf16()), 0))
         return true;
-    *error = QStringLiteral("код ошибки Windows %1").arg(GetLastError());
+    const DWORD code = GetLastError();  // before anything else can overwrite it
+    *error = [code] { return QCoreApplication::translate("RenderJob", "код ошибки Windows %1").arg(code); };
     return false;
 #else
     // POSIX: hard-link then unlink; link() fails with EEXIST instead of replacing.
@@ -50,13 +54,18 @@ bool renameNoClobber(const QString& from, const QString& to, QString* error) {
         ::unlink(QFile::encodeName(from).constData());
         return true;
     }
-    *error = QString::fromLocal8Bit(std::strerror(errno));
+    const QString reason = QString::fromLocal8Bit(std::strerror(errno));
+    *error = [reason] { return reason; };
     return false;
 #endif
 }
 
-PublishOutcome failed(const QString& message) {
-    return {ViewResult::Status::Failed, message};
+PublishOutcome failed(LazyText message) {
+    return {ViewResult::Status::Failed, std::move(message)};
+}
+
+LazyText cancelledByUser() {
+    return [] { return QCoreApplication::translate("RenderJob", "Отменено пользователем."); };
 }
 
 // Validates the staged PNG and publishes exactly the validated bytes to `target`.
@@ -67,13 +76,15 @@ PublishOutcome publishStaged(const QString& stagedPath, const QString& target, i
                              const std::function<void()>& beforeCommit,
                              const std::atomic_bool* cancel) {
     const auto cancelled = [cancel]() { return cancel && cancel->load(); };
-    const PublishOutcome cancelledOutcome{ViewResult::Status::Skipped,
-                                          QStringLiteral("Отменено пользователем.")};
+    const PublishOutcome cancelledOutcome{ViewResult::Status::Skipped, cancelledByUser()};
     // Cancelled before anything is written: the target stays untouched.
     if (cancelled()) return cancelledOutcome;
     QFile staged(stagedPath);
     if (!staged.open(QIODevice::ReadOnly))
-        return failed(QStringLiteral("F3D завершился без ошибки, но не создал PNG. %1").arg(tailText));
+        return failed([tailText] {
+            return QCoreApplication::translate("RenderJob", "F3D завершился без ошибки, но не создал PNG. %1")
+                .arg(tailText);
+        });
     const QByteArray bytes = staged.readAll();
     staged.close();
 
@@ -85,10 +96,14 @@ PublishOutcome publishStaged(const QString& stagedPath, const QString& target, i
     QImageReader reader(&buf, "png");
     const QImage img = reader.read();
     if (!bytes.startsWith(kPngSignature) || img.isNull())
-        return failed(QStringLiteral("F3D создал повреждённый PNG (%1).").arg(reader.errorString()));
+        return failed([why = reader.errorString()] {
+            return QCoreApplication::translate("RenderJob", "F3D создал повреждённый PNG (%1).").arg(why);
+        });
     if (img.width() != resolution || img.height() != resolution)
-        return failed(QStringLiteral("Неверный размер кадра: %1×%2 вместо %3×%3.")
-                          .arg(img.width()).arg(img.height()).arg(resolution));
+        return failed([w = img.width(), h = img.height(), resolution] {
+            return QCoreApplication::translate("RenderJob", "Неверный размер кадра: %1×%2 вместо %3×%3.")
+                .arg(w).arg(h).arg(resolution);
+        });
 
     const QString shownTarget = QDir::toNativeSeparators(target);
     if (beforePublish) beforePublish();  // test-only hook, empty in production
@@ -103,14 +118,18 @@ PublishOutcome publishStaged(const QString& stagedPath, const QString& target, i
                                     .filePath(QStringLiteral(".modelshots-XXXXXX.part")));
             part.setAutoRemove(false);
             if (!part.open())
-                return failed(QStringLiteral("Не удалось записать файл: %1").arg(part.errorString()));
+                return failed([why = part.errorString()] {
+                    return QCoreApplication::translate("RenderJob", "Не удалось записать файл: %1").arg(why);
+                });
             partName = part.fileName();
             const bool written = part.write(bytes) == bytes.size() && part.flush();
             const QString writeErr = part.errorString();
             part.close();
             if (!written) {
                 QFile::remove(partName);
-                return failed(QStringLiteral("Ошибка записи: %1").arg(writeErr));
+                return failed([writeErr] {
+                    return QCoreApplication::translate("RenderJob", "Ошибка записи: %1").arg(writeErr);
+                });
             }
         }  // temp file object destroyed: no handle is left open before the rename
         // Last chance to cancel: after a successful rename the file is published (Saved).
@@ -118,38 +137,52 @@ PublishOutcome publishStaged(const QString& stagedPath, const QString& target, i
             QFile::remove(partName);
             return cancelledOutcome;
         }
-        QString renameErr;
+        LazyText renameErr;
         if (renameNoClobber(partName, target, &renameErr))
-            return {ViewResult::Status::Saved, shownTarget};
+            return {ViewResult::Status::Saved, [shownTarget] { return shownTarget; }};
         QFile::remove(partName);
         if (QFileInfo::exists(target))
-            return {ViewResult::Status::Conflict,
-                    QStringLiteral("Файл появился во время экспорта и не перезаписан: %1").arg(shownTarget)};
-        return failed(QStringLiteral("Не удалось сохранить файл: %1 (%2)").arg(shownTarget, renameErr));
+            return {ViewResult::Status::Conflict, [shownTarget] {
+                        return QCoreApplication::translate(
+                                   "RenderJob", "Файл появился во время экспорта и не перезаписан: %1")
+                            .arg(shownTarget);
+                    }};
+        return failed([shownTarget, renameErr] {
+            return QCoreApplication::translate("RenderJob", "Не удалось сохранить файл: %1 (%2)")
+                .arg(shownTarget, renameErr());
+        });
     }
 
     // Approved overwrite: only if the file is still the one the user confirmed.
     // Note: a microsecond window between this check and the ReplaceFile inside
     // QSaveFile::commit() remains; Windows has no atomic compare-and-replace.
     if (!QFileInfo::exists(target) || RenderJob::stampOf(target) != approvedStamp)
-        return {ViewResult::Status::Conflict,
-                QStringLiteral("Файл изменился после подтверждения и не перезаписан: %1").arg(shownTarget)};
+        return {ViewResult::Status::Conflict, [shownTarget] {
+                    return QCoreApplication::translate(
+                               "RenderJob", "Файл изменился после подтверждения и не перезаписан: %1")
+                        .arg(shownTarget);
+                }};
 
     QSaveFile out(target);
     out.setDirectWriteFallback(false);  // never write into the old file in place
     if (!out.open(QIODevice::WriteOnly))
-        return failed(QStringLiteral("Не удалось записать файл: %1").arg(out.errorString()));
+        return failed([why = out.errorString()] {
+            return QCoreApplication::translate("RenderJob", "Не удалось записать файл: %1").arg(why);
+        });
     if (out.write(bytes) != bytes.size()) {
         const QString e = out.errorString();
         out.cancelWriting();
-        return failed(QStringLiteral("Ошибка записи: %1").arg(e));
+        return failed([e] { return QCoreApplication::translate("RenderJob", "Ошибка записи: %1").arg(e); });
     }
     if (beforeCommit) beforeCommit();  // test-only hook, empty in production
     // Re-check right before publishing: the write above may have taken a while.
     if (!QFileInfo::exists(target) || RenderJob::stampOf(target) != approvedStamp) {
         out.cancelWriting();
-        return {ViewResult::Status::Conflict,
-                QStringLiteral("Файл изменился во время записи и не перезаписан: %1").arg(shownTarget)};
+        return {ViewResult::Status::Conflict, [shownTarget] {
+                    return QCoreApplication::translate("RenderJob",
+                                                       "Файл изменился во время записи и не перезаписан: %1")
+                        .arg(shownTarget);
+                }};
     }
     // Last chance to cancel: after commit() the new file is published (Saved).
     if (cancelled()) {
@@ -157,19 +190,21 @@ PublishOutcome publishStaged(const QString& stagedPath, const QString& target, i
         return cancelledOutcome;
     }
     if (!out.commit())
-        return failed(QStringLiteral("Не удалось сохранить файл: %1").arg(out.errorString()));
-    return {ViewResult::Status::Saved, shownTarget};
+        return failed([why = out.errorString()] {
+            return QCoreApplication::translate("RenderJob", "Не удалось сохранить файл: %1").arg(why);
+        });
+    return {ViewResult::Status::Saved, [shownTarget] { return shownTarget; }};
 }
 
 }  // namespace
 
 QString statusText(ViewResult::Status s) {
     switch (s) {
-    case ViewResult::Status::Pending: return QStringLiteral("ожидает");
-    case ViewResult::Status::Saved: return QStringLiteral("сохранён");
-    case ViewResult::Status::Failed: return QStringLiteral("ошибка");
-    case ViewResult::Status::Skipped: return QStringLiteral("не выполнен");
-    case ViewResult::Status::Conflict: return QStringLiteral("конфликт имён");
+    case ViewResult::Status::Pending: return QCoreApplication::translate("RenderJob", "ожидает");
+    case ViewResult::Status::Saved: return QCoreApplication::translate("RenderJob", "сохранён");
+    case ViewResult::Status::Failed: return QCoreApplication::translate("RenderJob", "ошибка");
+    case ViewResult::Status::Skipped: return QCoreApplication::translate("RenderJob", "не выполнен");
+    case ViewResult::Status::Conflict: return QCoreApplication::translate("RenderJob", "конфликт имён");
     }
     return {};
 }
@@ -272,31 +307,55 @@ QHash<QString, FileStamp> RenderJob::stampExisting(const QStringList& paths) {
 }
 
 QString RenderJob::preflight(const RenderRequest& r) {
+    const LazyText text = preflightText(r);
+    return text ? text() : QString();
+}
+
+LazyText RenderJob::preflightText(const RenderRequest& r) {
     if (r.f3dPath.trimmed().isEmpty())
-        return QStringLiteral("Не найден f3d.exe. Укажите путь к нему кнопкой «Указать f3d.exe…».");
+        return [] {
+            return QCoreApplication::translate(
+                "RenderJob", "Не найден f3d.exe. Укажите путь к нему кнопкой «Указать f3d.exe…».");
+        };
     if (!QFileInfo(r.f3dPath).isFile())
-        return QStringLiteral("Файл F3D не найден: %1").arg(QDir::toNativeSeparators(r.f3dPath));
+        return [path = QDir::toNativeSeparators(r.f3dPath)] {
+            return QCoreApplication::translate("RenderJob", "Файл F3D не найден: %1").arg(path);
+        };
     const QFileInfo model(r.modelPath);
     if (r.modelPath.isEmpty() || !model.isFile())
-        return QStringLiteral("Файл модели не найден: %1").arg(QDir::toNativeSeparators(r.modelPath));
+        return [path = QDir::toNativeSeparators(r.modelPath)] {
+            return QCoreApplication::translate("RenderJob", "Файл модели не найден: %1").arg(path);
+        };
     if (!isSupportedModel(r.modelPath))
-        return QStringLiteral("Поддерживаются форматы: STL, OBJ, PLY, GLB, GLTF, 3MF, FBX, DAE, USD/USDZ, STEP.");
+        return [] {
+            return QCoreApplication::translate(
+                "RenderJob",
+                "Поддерживаются форматы: STL, OBJ, PLY, GLB, GLTF, 3MF, FBX, DAE, USD/USDZ, STEP.");
+        };
     if (r.views.isEmpty())
-        return QStringLiteral("Не выбран ни один вид для рендера.");
+        return [] { return QCoreApplication::translate("RenderJob", "Не выбран ни один вид для рендера."); };
     for (qsizetype i = 0; i < r.views.size(); ++i)
         for (qsizetype j = i + 1; j < r.views.size(); ++j)
             if (r.views[i] == r.views[j])
-                return QStringLiteral("Вид «%1» выбран дважды.").arg(viewTitle(r.views[i]));
+                return [view = r.views[i]] {
+                    return QCoreApplication::translate("RenderJob", "Вид «%1» выбран дважды.")
+                        .arg(viewTitle(view));
+                };
     if (!isValidFrame(r.frame))
-        return QStringLiteral("Ось «Фронт» должна быть перпендикулярна оси «Верх».");
+        return [] {
+            return QCoreApplication::translate("RenderJob",
+                                               "Ось «Фронт» должна быть перпендикулярна оси «Верх».");
+        };
     const QFileInfo dir(r.outputDir);
     if (r.outputDir.isEmpty() || !dir.isDir())
-        return QStringLiteral("Папка для сохранения не найдена: %1")
-            .arg(QDir::toNativeSeparators(r.outputDir));
+        return [path = QDir::toNativeSeparators(r.outputDir)] {
+            return QCoreApplication::translate("RenderJob", "Папка для сохранения не найдена: %1").arg(path);
+        };
     QTemporaryFile probe(QDir(r.outputDir).filePath(QStringLiteral(".modelshots-probe-XXXXXX")));
     if (!probe.open())
-        return QStringLiteral("Нет доступа на запись в папку: %1")
-            .arg(QDir::toNativeSeparators(r.outputDir));
+        return [path = QDir::toNativeSeparators(r.outputDir)] {
+            return QCoreApplication::translate("RenderJob", "Нет доступа на запись в папку: %1").arg(path);
+        };
     return {};
 }
 
@@ -307,8 +366,8 @@ void RenderJob::start() {
     m_cancelFlag->store(false);
     m_abortRest = false;
 
-    const QString err = preflight(m_req);
-    if (!err.isEmpty()) {
+    const LazyText err = preflightText(m_req);
+    if (err) {
         skipRemaining(0, err);
         for (ViewResult& r : m_results) r.status = ViewResult::Status::Failed;
         QMetaObject::invokeMethod(this, &RenderJob::finish, Qt::QueuedConnection);
@@ -328,17 +387,20 @@ void RenderJob::start() {
         }
     }
     if (!m_staging) {
-        skipRemaining(0, QStringLiteral("Не удалось создать временную папку для рендера "
-                                         "(путь недоступен или содержит фигурные скобки)."));
+        skipRemaining(0, [] {
+            return QCoreApplication::translate(
+                "RenderJob", "Не удалось создать временную папку для рендера "
+                             "(путь недоступен или содержит фигурные скобки).");
+        });
         for (ViewResult& r : m_results) r.status = ViewResult::Status::Failed;
         QMetaObject::invokeMethod(this, &RenderJob::finish, Qt::QueuedConnection);
         return;
     }
 
-    emit progress(0, int(m_results.size()), QStringLiteral("Чтение модели…"));
+    emit progress(0, int(m_results.size()), QCoreApplication::translate("RenderJob", "Чтение модели…"));
     if (m_cancelled) {
         // A progress handler cancelled the job: do not launch the probe or the bounds reader.
-        skipRemaining(0, QStringLiteral("Отменено пользователем."));
+        skipRemaining(0, cancelledByUser());
         QMetaObject::invokeMethod(this, &RenderJob::finish, Qt::QueuedConnection);
         return;
     }
@@ -353,7 +415,7 @@ void RenderJob::start() {
     const std::shared_ptr<std::atomic_bool> flag = m_cancelFlag;
     m_boundsWatcher->setFuture(QtConcurrent::run([path, flag]() {
         LoadedBounds lb;
-        lb.ok = readModelBounds(path, &lb.bounds, &lb.error, flag.get());
+        lb.ok = readModelBounds(path, &lb.bounds, &lb.error, flag.get(), &lb.errorText);
         return lb;
     }));
 }
@@ -426,7 +488,9 @@ void RenderJob::onProbeError(QProcess::ProcessError error) {
     // Only FailedToStart is not followed by finished(); the rest is handled there.
     if (error != QProcess::FailedToStart || !m_probe) return;
     const QString err = m_probe->errorString();
-    failAllViews(QStringLiteral("Не удалось запустить f3d.exe: %1").arg(err));
+    failAllViews([err] {
+        return QCoreApplication::translate("RenderJob", "Не удалось запустить f3d.exe: %1").arg(err);
+    });
 }
 
 void RenderJob::onProbeFinished(int exitCode, QProcess::ExitStatus status) {
@@ -436,35 +500,46 @@ void RenderJob::onProbeFinished(int exitCode, QProcess::ExitStatus status) {
     flushProbeLine();
     if (m_cancelled) {
         cleanupProbe();
-        skipRemaining(0, QStringLiteral("Отменено пользователем."));
+        skipRemaining(0, cancelledByUser());
         finish();
         return;
     }
+    const QString tail = tailOfOutput();
     if (m_timedOut) {
-        failAllViews(QStringLiteral("F3D не ответил за %1 с при чтении модели, процесс остановлен.")
-                         .arg(m_req.settings.timeoutSec));
+        failAllViews([sec = m_req.settings.timeoutSec] {
+            return QCoreApplication::translate(
+                       "RenderJob", "F3D не ответил за %1 с при чтении модели, процесс остановлен.")
+                .arg(sec);
+        });
         return;
     }
     if (status == QProcess::CrashExit) {
-        failAllViews(QStringLiteral("Модель не читается: F3D аварийно завершился. %1").arg(tailOfOutput()));
+        failAllViews([tail] {
+            return QCoreApplication::translate("RenderJob", "Модель не читается: F3D аварийно завершился. %1")
+                .arg(tail);
+        });
         return;
     }
     if (exitCode != 0) {
-        failAllViews(QStringLiteral("Модель не читается: %1").arg(tailOfOutput()));
+        failAllViews(
+            [tail] { return QCoreApplication::translate("RenderJob", "Модель не читается: %1").arg(tail); });
         return;
     }
     LoadedBounds lb;
     lb.ok = parseF3dSceneBounds(m_probeBoundsLine, &lb.bounds);
     if (!lb.ok) {
-        failAllViews(QStringLiteral("Модель не читается: не удалось определить размеры. %1")
-                         .arg(tailOfOutput()));
+        failAllViews([tail] {
+            return QCoreApplication::translate("RenderJob",
+                                               "Модель не читается: не удалось определить размеры. %1")
+                .arg(tail);
+        });
         return;
     }
     cleanupProbe();
     continueWithBounds(lb);
 }
 
-void RenderJob::failAllViews(const QString& message) {
+void RenderJob::failAllViews(const LazyText& message) {
     cleanupProbe();
     skipRemaining(0, message);
     for (ViewResult& r : m_results) r.status = ViewResult::Status::Failed;
@@ -490,12 +565,15 @@ void RenderJob::onBoundsReady() {
 
 void RenderJob::continueWithBounds(const LoadedBounds& lb) {
     if (m_cancelled) {
-        skipRemaining(0, QStringLiteral("Отменено пользователем."));
+        skipRemaining(0, cancelledByUser());
         finish();
         return;
     }
     if (!lb.ok) {
-        skipRemaining(0, QStringLiteral("Модель не читается: %1").arg(lb.error));
+        skipRemaining(0, [why = lb.errorText] {
+            return QCoreApplication::translate("RenderJob", "Модель не читается: %1")
+                .arg(why ? why() : QString());
+        });
         for (ViewResult& r : m_results) r.status = ViewResult::Status::Failed;
         finish();
         return;
@@ -504,7 +582,9 @@ void RenderJob::continueWithBounds(const LoadedBounds& lb) {
     for (const ViewResult& r : m_results) selected << r.view;
     m_zoom = sharedZoom(lb.bounds, m_req.frame, selected, m_req.settings.frameFill);
     if (m_zoom <= 0.0) {
-        skipRemaining(0, QStringLiteral("Модель имеет нулевой размер."));
+        skipRemaining(0, [] {
+            return QCoreApplication::translate("RenderJob", "Модель имеет нулевой размер.");
+        });
         for (ViewResult& r : m_results) r.status = ViewResult::Status::Failed;
         finish();
         return;
@@ -524,10 +604,11 @@ void RenderJob::startView(int index) {
 
     const int total = int(m_results.size());
     emit progress(index, total,
-                  QStringLiteral("Рендер %1 из %2: %3…").arg(index + 1).arg(total).arg(viewTitle(v)));
+                  QCoreApplication::translate("RenderJob", "Рендер %1 из %2: %3…")
+                      .arg(index + 1).arg(total).arg(viewTitle(v)));
     if (m_cancelled) {
         // A progress handler cancelled the job: do not launch f3d for this view.
-        skipRemaining(index, QStringLiteral("Отменено пользователем."));
+        skipRemaining(index, cancelledByUser());
         finish();
         return;
     }
@@ -551,9 +632,12 @@ void RenderJob::onProcessError(QProcess::ProcessError error) {
     // Only FailedToStart is not followed by finished(); the rest is handled there.
     if (error != QProcess::FailedToStart || m_viewClosed) return;
     m_abortRest = true;
-    m_abortReason = QStringLiteral("Не запускался: f3d.exe не стартует.");
-    completeView(ViewResult::Status::Failed,
-                 QStringLiteral("Не удалось запустить f3d.exe: %1").arg(m_process->errorString()));
+    m_abortReason = [] {
+        return QCoreApplication::translate("RenderJob", "Не запускался: f3d.exe не стартует.");
+    };
+    completeView(ViewResult::Status::Failed, [why = m_process->errorString()] {
+        return QCoreApplication::translate("RenderJob", "Не удалось запустить f3d.exe: %1").arg(why);
+    });
 }
 
 void RenderJob::onTimeout() {
@@ -573,21 +657,28 @@ void RenderJob::onProcessFinished(int exitCode, QProcess::ExitStatus status) {
     m_output += m_process->readAll();
 
     if (m_cancelled) {
-        completeView(ViewResult::Status::Skipped, QStringLiteral("Отменено пользователем."));
+        completeView(ViewResult::Status::Skipped, cancelledByUser());
     } else if (m_timedOut) {
-        completeView(ViewResult::Status::Failed,
-                     QStringLiteral("F3D не ответил за %1 с, процесс остановлен.")
-                         .arg(m_req.settings.timeoutSec));
+        completeView(ViewResult::Status::Failed, [sec = m_req.settings.timeoutSec] {
+            return QCoreApplication::translate("RenderJob", "F3D не ответил за %1 с, процесс остановлен.")
+                .arg(sec);
+        });
     } else if (status == QProcess::CrashExit) {
-        completeView(ViewResult::Status::Failed,
-                     QStringLiteral("F3D аварийно завершился. %1").arg(tailOfOutput()));
+        completeView(ViewResult::Status::Failed, [tail = tailOfOutput()] {
+            return QCoreApplication::translate("RenderJob", "F3D аварийно завершился. %1").arg(tail);
+        });
     } else if (exitCode != 0) {
         if (m_index == 0 && looksLikeLoadFailure(QString::fromUtf8(m_output))) {
             m_abortRest = true;
-            m_abortReason = QStringLiteral("Не запускался: F3D не смог загрузить модель.");
+            m_abortReason = [] {
+                return QCoreApplication::translate("RenderJob",
+                                                   "Не запускался: F3D не смог загрузить модель.");
+            };
         }
-        completeView(ViewResult::Status::Failed,
-                     QStringLiteral("F3D завершился с кодом %1. %2").arg(exitCode).arg(tailOfOutput()));
+        completeView(ViewResult::Status::Failed, [exitCode, tail = tailOfOutput()] {
+            return QCoreApplication::translate("RenderJob", "F3D завершился с кодом %1. %2")
+                .arg(QString::number(exitCode), tail);
+        });
     } else {
         commitView();
     }
@@ -609,7 +700,8 @@ void RenderJob::commitView() {
     const std::function<void(View)> hook = m_beforePublishHook;
     const std::function<void(View)> commitHook = m_beforeCommitHook;
 
-    emit progress(m_index, int(m_results.size()), QStringLiteral("Сохранение кадра…"));
+    emit progress(m_index, int(m_results.size()),
+                  QCoreApplication::translate("RenderJob", "Сохранение кадра…"));
     m_commitWatcher = new QFutureWatcher<PublishOutcome>(this);
     connect(m_commitWatcher, &QFutureWatcher<PublishOutcome>::finished, this,
             &RenderJob::onCommitDone);
@@ -628,16 +720,17 @@ void RenderJob::onCommitDone() {
     m_commitWatcher = nullptr;
     const PublishOutcome outcome = w->result();
     w->deleteLater();
-    completeView(outcome.status, outcome.message);
+    completeView(outcome.status, outcome.text);
 }
 
-void RenderJob::completeView(ViewResult::Status status, const QString& message) {
+void RenderJob::completeView(ViewResult::Status status, const LazyText& message) {
     if (m_viewClosed) return;
     m_viewClosed = true;
     m_timer.stop();
     ViewResult& r = m_results[m_index];
     r.status = status;
-    r.message = message.trimmed();
+    r.message = message ? message().trimmed() : QString();
+    r.messageText = message;
     if (!m_stagingFile.isEmpty()) QFile::remove(m_stagingFile);
     cleanupProcess();
 
@@ -647,7 +740,7 @@ void RenderJob::completeView(ViewResult::Status status, const QString& message) 
     // Continue from the event loop so we never start a process inside another's signal.
     QMetaObject::invokeMethod(this, [this, next]() {
         if (m_cancelled) {
-            skipRemaining(next, QStringLiteral("Отменено пользователем."));
+            skipRemaining(next, cancelledByUser());
             finish();
         } else if (m_abortRest) {
             skipRemaining(next, m_abortReason);
@@ -660,11 +753,13 @@ void RenderJob::completeView(ViewResult::Status status, const QString& message) 
     }, Qt::QueuedConnection);
 }
 
-void RenderJob::skipRemaining(int fromIndex, const QString& reason) {
+void RenderJob::skipRemaining(int fromIndex, const LazyText& reason) {
+    const QString text = reason ? reason() : QString();
     for (int i = fromIndex; i < m_results.size(); ++i) {
         if (m_results[i].status == ViewResult::Status::Pending) {
             m_results[i].status = ViewResult::Status::Skipped;
-            m_results[i].message = reason;
+            m_results[i].message = text;
+            m_results[i].messageText = reason;
         }
     }
 }
@@ -679,8 +774,8 @@ void RenderJob::finish() {
     bool all = !m_results.isEmpty();
     for (const ViewResult& r : m_results) all = all && r.status == ViewResult::Status::Saved;
     emit progress(int(m_results.size()), int(m_results.size()),
-                  all ? QStringLiteral("Готово: сохранены все кадры.")
-                      : QStringLiteral("Завершено с ошибками."));
+                  all ? QCoreApplication::translate("RenderJob", "Готово: сохранены все кадры.")
+                      : QCoreApplication::translate("RenderJob", "Завершено с ошибками."));
     emit finished(all);
 }
 

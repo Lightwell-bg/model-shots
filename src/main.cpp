@@ -1,4 +1,5 @@
 #include "AppConfig.h"
+#include "Language.h"
 #include "MainWindow.h"
 
 #include "Theme.h"
@@ -6,6 +7,7 @@
 #include <QApplication>
 #include <QDir>
 #include <QIcon>
+#include <QLocale>
 #include <QSettings>
 
 int main(int argc, char* argv[]) {
@@ -26,6 +28,16 @@ int main(int argc, char* argv[]) {
     ms::applyTheme(app);
 
     QSettings settings;  // native storage (registry on Windows)
+    // Saved right away: the window itself writes settings, which on the next start would make a
+    // new English user look like a user of the Russian-only versions.
+    const ms::Language language = ms::initialLanguage(&settings, QLocale::system().uiLanguages());
+    // Only a language that could be loaded is saved; otherwise start in Russian (the source texts)
+    // and leave the saved choice alone.
+    if (ms::setLanguage(language))
+        settings.setValue(QString::fromLatin1(ms::kLanguageKey), ms::languageCode(language));
+    else
+        ms::setLanguage(ms::Language::Russian);
+
     const ms::RenderSettings rs =
         ms::loadRenderSettings(QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("config.ini")));
 

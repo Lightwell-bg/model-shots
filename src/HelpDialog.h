@@ -7,9 +7,10 @@ class QTextBrowser;
 
 namespace ms {
 
-// Built-in offline help: a non-modal window with a table of contents and the Russian help page
-// from the Qt resource ":/help/help_ru.html". The placeholder {{VERSION}} in the page is replaced
-// by the version passed to the constructor.
+// Built-in offline help: a non-modal window with a table of contents and the help page of the
+// current interface language (":/help/help_ru.html" or ":/help/help_en.html"). The placeholder
+// {{VERSION}} in the page is replaced by the version passed to the constructor. An open window
+// follows a language switch.
 class HelpDialog : public QDialog {
     Q_OBJECT
 public:
@@ -20,7 +21,13 @@ public:
 
     QTextBrowser* browser() const { return m_browser; }
 
+protected:
+    void changeEvent(QEvent* event) override;
+
 private:
+    void retranslate();
+
+    QString m_version;
     QListWidget* m_toc = nullptr;
     QTextBrowser* m_browser = nullptr;
 };

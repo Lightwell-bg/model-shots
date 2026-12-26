@@ -71,7 +71,7 @@ struct RenderSettings {
 };
 
 QString viewName(View v);             // file suffix: front, side, back, top, bottom, angle
-QString viewTitle(View v);            // Russian UI title, e.g. "Спереди"
+QString viewTitle(View v);            // translated UI title, e.g. "Спереди" / "Front"
 bool parseView(const QString& name, View* out);
 QString axisLabel(Axis a);            // "+X", "-Y", ...
 bool parseAxis(const QString& label, Axis* out);
@@ -92,7 +92,7 @@ bool frameFromCamera(const Vec3& position, const Vec3& focalPoint, const Vec3& v
                      bool snapToAxes, Frame* out);
 // True when both vectors of the frame are coordinate axes.
 bool isAxisAligned(const Frame& f);
-// Short Russian description, e.g. "фронт −Y, верх +Z" or "фронт (−0.71, 0.71, 0), верх …".
+// Short translated description, e.g. "фронт −Y, верх +Z" or "фронт (−0.71, 0.71, 0), верх …".
 QString describeFrame(const Frame& f);
 
 Vec3 rightVector(const Frame& f);                         // U x F

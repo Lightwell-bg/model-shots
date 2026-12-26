@@ -1,9 +1,11 @@
 """Generate the Word user guides (docs/Model_Shots_User_Guide_{RU,EN}.docx).
 
-Text lives in user_guide_ru.py and user_guide_en.py; screenshots come from docs/images.
-Requires python-docx and Pillow. With --update-toc the table of contents is filled in
-by the installed Microsoft Word (Windows only); without it the file is still valid and
-holds a plain list of sections until the field is updated by hand (F9 in Word).
+Text lives in user_guide_ru.py and user_guide_en.py; screenshots come from docs/images
+(English screenshots of the program from docs/images/en; the F3D viewer and the Russian
+setup wizard are shared). Requires python-docx and Pillow. With --update-toc the table of
+contents is filled in by the installed Microsoft Word (Windows only); without it the file
+is still valid and holds a plain list of sections until the field is updated by hand (F9
+in Word). --pdf also exports both guides to PDF with Word.
 """
 
 import argparse
@@ -51,17 +53,30 @@ PICTURES = {
     "result": ("main.png", (594, 56, 1356, 560), 11.5),
     "menu": ("menu.png", (0, 0, 348, 280), 7.0),
     "views": ("views.png", None, 8.6),
+    "language": ("menu_language.png", (0, 0, 516, 163), 10.0),
     "viewer": ("f3d_viewer.png", None, 13.0),
     "msi_welcome": ("msi-welcome.png", None, 9.5),
     "msi_folder": ("msi-folder.png", None, 9.5),
     "msi_finish": ("msi-finish.png", None, 9.5),
 }
 
-# Letter markers drawn on the full screenshot (centres in source pixels).
+# The English window wraps some texts differently: card crops measured on docs/images/en/main.png.
+PICTURES_EN = {
+    "card1": ("main.png", (18, 56, 557, 367), 8.6),
+    "card2": ("main.png", (18, 378, 557, 834), 7.2),
+    "menu": ("menu.png", (0, 0, 316, 279), 6.4),
+    "language": ("menu_language.png", (0, 0, 468, 163), 9.1),
+}
+
+# Letter markers drawn on the full screenshot (centres in source pixels). The positions fit
+# both the Russian and the English window.
 MARKERS = {
     "A": (362, 19), "B": (522, 91), "C": (522, 401), "D": (522, 866), "E": (1322, 91),
     "F": (1322, 605), "G": (712, 860), "H": (1150, 914), "I": (590, 590),
 }
+
+# Pictures that look the same in every interface language (taken from docs/images).
+SHARED_PICTURES = {"viewer", "msi_welcome", "msi_folder", "msi_finish"}
 
 INLINE = re.compile(r"(`[^`]+`|\[[^\]]+\]\([^)]+\))")
 CYRILLIC = re.compile(r"([А-Яа-яЁё]+(?:[ -]+[А-Яа-яЁё]+)*)")
@@ -337,8 +352,9 @@ class Writer:
 
     # ---- blocks --------------------------------------------------------------
     def picture(self, key):
-        source, box, width_cm = PICTURES[key]
-        with Image.open(IMAGES_DIR / source) as original:
+        language = self.meta["lang"]
+        _, box, width_cm = picture_spec(key, language)
+        with Image.open(picture_path(key, language)) as original:
             image = original.convert("RGB")
         if key == "main":
             draw_markers(image)
@@ -460,6 +476,20 @@ class Writer:
         self.doc.save(path)
 
 
+def picture_spec(key, language):
+    """(source file, crop box, width) of a picture for the given guide language."""
+    if language == "en-US" and key in PICTURES_EN:
+        return PICTURES_EN[key]
+    return PICTURES[key]
+
+
+def picture_path(key, language):
+    source = picture_spec(key, language)[0]
+    if language == "en-US" and key not in SHARED_PICTURES:
+        return IMAGES_DIR / "en" / source
+    return IMAGES_DIR / source
+
+
 def draw_markers(image):
     """Draw red letter circles on the full screenshot."""
     draw = ImageDraw.Draw(image)
@@ -494,7 +524,8 @@ def with_version(value, version):
 
 def check_pictures():
     """Fail before writing anything if a screenshot listed in PICTURES is missing."""
-    missing = sorted({source for source, _, _ in PICTURES.values() if not (IMAGES_DIR / source).is_file()})
+    paths = {picture_path(key, language) for key in PICTURES for language in ("ru-RU", "en-US")}
+    missing = sorted(str(path.relative_to(IMAGES_DIR)) for path in paths if not path.is_file())
     if missing:
         raise SystemExit(f"Screenshots missing in {IMAGES_DIR}: {', '.join(missing)}")
 
@@ -532,12 +563,9 @@ def structure(blocks):
 
 
 def check_parity():
-    """Both languages must have the same blocks; only EN adds the label translation."""
+    """Both languages must have the same blocks."""
     ru = structure(user_guide_ru.BLOCKS)
     en = structure(user_guide_en.BLOCKS)
-    start = next(i for i, b in enumerate(user_guide_en.BLOCKS)
-                 if b[0] == "p" and b[1].startswith("Translation of the labels"))
-    del en[start:start + 2]
     if ru != en:
         for index, (a, b) in enumerate(zip(ru, en)):
             if a != b:
@@ -564,9 +592,39 @@ try {
 """
 
 
+# Read-only open in a private hidden Word instance; 17 = wdExportFormatPDF.
+PDF_SCRIPT = r"""
+$ErrorActionPreference = 'Stop'
+$word = New-Object -ComObject Word.Application
+$doc = $null
+try {
+    $word.Visible = $false
+    $word.DisplayAlerts = 0
+    $doc = $word.Documents.Open($env:GUIDE_PATH, $false, $true, $false)
+    # Arguments after the format: no open, print quality, whole document, content only,
+    # include document properties (title, author), keep IRM, bookmarks from headings.
+    $doc.ExportAsFixedFormat($env:PDF_PATH, 17, $false, 0, 0, 1, 1, 0, $true, $true, 1)
+} finally {
+    if ($doc) { $doc.Close($false) }
+    if ($word.Documents.Count -eq 0) { $word.Quit() }
+    [void][Runtime.InteropServices.Marshal]::ReleaseComObject($word)
+}
+"""
+
+
+def run_word(script, **variables):
+    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                   check=True, env={**os.environ, **variables}, timeout=300)
+
+
+def export_pdf(path):
+    target = path.with_suffix(".pdf")
+    run_word(PDF_SCRIPT, GUIDE_PATH=str(path), PDF_PATH=str(target))
+    return target
+
+
 def update_toc(path, meta):
-    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", TOC_SCRIPT],
-                   check=True, env={**os.environ, "GUIDE_PATH": str(path)}, timeout=300)
+    run_word(TOC_SCRIPT, GUIDE_PATH=str(path))
     # Word writes the local user's name into the file: restore the publisher.
     doc = Document(path)
     set_properties(doc, meta)
@@ -577,6 +635,8 @@ def main():
     parser = argparse.ArgumentParser(description="Generate the Model Shots user guides.")
     parser.add_argument("--update-toc", action="store_true",
                         help="fill the table of contents with the installed Microsoft Word")
+    parser.add_argument("--pdf", action="store_true",
+                        help="also export each guide to PDF with the installed Microsoft Word")
     parser.add_argument("--out-dir", type=Path, default=DOCS_DIR, help="output folder (default: docs)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -590,6 +650,8 @@ def main():
         if args.update_toc:
             update_toc(path, content.META)
         log.info("written %s", path)
+        if args.pdf:
+            log.info("written %s", export_pdf(path))
 
 
 if __name__ == "__main__":

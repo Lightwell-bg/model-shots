@@ -127,6 +127,11 @@ int main(int argc, char* argv[]) {
         say("error: boom\n");
         return 3;
     }
+    // Output that looks like HTML: the program must show it as plain text.
+    if (mode == QStringLiteral("markup")) {
+        say("error: <b>x</b> & boom\n");
+        return 3;
+    }
     if (mode == QStringLiteral("loadfail")) {
         say("No files loaded, no rendering performed\n");
         return 1;

@@ -249,6 +249,9 @@ no invented placeholders, and end with a verification command.
 - Non-STL/OBJ bounds come from an F3D `--no-render` probe: parse its output incrementally (line buffer in bytes), never from a bounded tail; cancel is re-checked after every progress emit and inside publication (before rename/commit).
 - Real-render checks: fresh per-case folders + manifest.json per run; with MODELSHOTS_F3D set, missing artifacts FAIL (77 only when F3D is absent).
 - Every release ships a ZIP and an MSI, both with the Word guides RU/EN (user request 2026-12-26). Order: guides → build → `package.ps1 -Release` (VS developer shell) → `make_msi.ps1`. Bump the version for every shipped change: Windows Installer does not replace an exe with the same version. Never change the MSI UpgradeCode.
+- The UI is Russian + English (user request 2026-12-26): every new user-facing text is a Russian tr() source with an English entry in translations/modelshots_en.ts, both help pages and both guides; texts set at runtime must follow a live language switch; never compare translated text in logic; show file/material/F3D text as plain text.
+- Incremental builds here miss header changes: use `cmake --build --preset msvc-release --clean-first` before tests that count and before packaging.
+- Before `git add -A` for a release compare `git status` with the expected files: the user may add files to docs/ meanwhile.
 - The main scenario is verified by a Qt GUI test (drop → «Сохранить рендеры» → 3 files with fake_f3d) and real renders through the same RenderJob (test_real_f3d) — not by screenshots or a separate CLI mode.
 
 <!-- Project-specific rules belong here and survive template updates. -->

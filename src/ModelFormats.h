@@ -39,9 +39,11 @@ struct ObjMaterialInfo {
     bool scanIncomplete = false;    // a budget (files, bytes, materials) or the OBJ scan limit was hit
 };
 ObjMaterialInfo objMaterialInfo(const QString& objPath);
-// User-facing (Russian) warning about a missing / single-material MTL; empty when there is
+// User-facing (translated) warning about a missing / single-material MTL; empty when there is
 // nothing to warn about (no mtllib line, or two and more materials).
 QString objMaterialHint(const QString& objPath);
+// The same from an already scanned library (no file access).
+QString objMaterialHint(const ObjMaterialInfo& info);
 
 // For an .obj: a file in the same folder with the same base name (case-insensitive) and a
 // format that can carry colours (usdz, 3mf, glb, gltf, usd, usda, usdc, fbx, dae, ply; searched in

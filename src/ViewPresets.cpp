@@ -2,6 +2,7 @@
 
 #include "ModelFormats.h"
 
+#include <QCoreApplication>
 #include <QFileInfo>
 
 #include <algorithm>
@@ -70,12 +71,12 @@ QString viewName(View v) {
 
 QString viewTitle(View v) {
     switch (v) {
-    case View::Front: return QStringLiteral("Спереди");
-    case View::Side: return QStringLiteral("Сбоку (справа)");
-    case View::Back: return QStringLiteral("Сзади");
-    case View::Top: return QStringLiteral("Сверху");
-    case View::Bottom: return QStringLiteral("Снизу");
-    case View::Angle: return QStringLiteral("Под углом ¾");
+    case View::Front: return QCoreApplication::translate("ViewPresets", "Спереди");
+    case View::Side: return QCoreApplication::translate("ViewPresets", "Сбоку (справа)");
+    case View::Back: return QCoreApplication::translate("ViewPresets", "Сзади");
+    case View::Top: return QCoreApplication::translate("ViewPresets", "Сверху");
+    case View::Bottom: return QCoreApplication::translate("ViewPresets", "Снизу");
+    case View::Angle: return QCoreApplication::translate("ViewPresets", "Под углом ¾");
     }
     return {};
 }
@@ -197,7 +198,7 @@ QString describeFrame(const Frame& f) {
         return QStringLiteral("(%1, %2, %3)")
             .arg(v.x, 0, 'f', 2).arg(v.y, 0, 'f', 2).arg(v.z, 0, 'f', 2);
     };
-    return QStringLiteral("фронт %1, верх %2").arg(text(f.front), text(f.up));
+    return QCoreApplication::translate("ViewPresets", "фронт %1, верх %2").arg(text(f.front), text(f.up));
 }
 
 Vec3 rightVector(const Frame& f) { return cross(f.up, f.front); }

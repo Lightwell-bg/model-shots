@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 - 2026-12-26
+
+- English interface: menu "Настройки" → "Язык / Language" → "Русский" / "English". The language switches at once, without a restart, and keeps the open model, front view, selected views and results. It is saved; "Сбросить настройки…" keeps it.
+- On the first start a new user gets Russian on a Russian Windows and English otherwise; users of earlier versions stay in Russian.
+- Built-in help in English; the Russian help describes the language menu.
+- Qt's standard buttons and context menus are in Russian in Russian mode.
+- Word and PDF user guides updated: the English guide now describes the English interface with its own screenshots; both have a "Program language" section (`tools/make_user_guide.py --pdf` also builds the PDFs).
+- Documentation (README, installation guides, quick start, package README) covers the two languages; building needs the Qt `qttools` and `qttranslations` packages.
+
 ## 1.0.2 - 2026-12-26
 
 - Illustrated Word user guides in Russian and English (`Model_Shots_User_Guide_RU.docx`, `Model_Shots_User_Guide_EN.docx`), included in the program folder.

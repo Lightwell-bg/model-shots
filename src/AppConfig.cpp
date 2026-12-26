@@ -1,6 +1,7 @@
 #include "AppConfig.h"
 
 #include <QColor>
+#include <QCoreApplication>
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSettings>
@@ -44,7 +45,11 @@ RenderSettings loadRenderSettings(const QString& iniPath, QStringList* warnings)
     ini.beginGroup(QStringLiteral("render"));
 
     auto warn = [&](const QString& key) {
-        if (warnings) warnings->append(QStringLiteral("Неверное значение «%1» в config.ini, использовано значение по умолчанию.").arg(key));
+        if (warnings)
+            warnings->append(QCoreApplication::translate(
+                                 "AppConfig",
+                                 "Неверное значение «%1» в config.ini, использовано значение по умолчанию.")
+                                 .arg(key));
     };
 
     auto intKey = [&](const QString& key, int lo, int hi, int* target) {

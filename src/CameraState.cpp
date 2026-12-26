@@ -1,5 +1,6 @@
 #include "CameraState.h"
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -25,38 +26,49 @@ bool readVec3(const QJsonObject& camera, const QString& key, Vec3* out) {
     return true;
 }
 
-bool fail(QString* error, const QString& message) {
-    if (error) *error = message;
+bool fail(QString* error, LazyText* errorText, const LazyText& message) {
+    if (error) *error = message();
+    if (errorText) *errorText = message;
     return false;
 }
 
 }  // namespace
 
 bool readStatefileCamera(const QString& path, Vec3* position, Vec3* focalPoint, Vec3* viewUp,
-                         QString* error, QStringList* files) {
+                         QString* error, QStringList* files, LazyText* errorText) {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly))
-        return fail(error, QStringLiteral("Файл состояния F3D не читается: %1").arg(file.errorString()));
+        return fail(error, errorText, [why = file.errorString()] {
+            return QCoreApplication::translate("CameraState", "Файл состояния F3D не читается: %1").arg(why);
+        });
     const QByteArray bytes = file.readAll();
     file.close();
 
     QJsonParseError parseError;
     const QJsonDocument doc = QJsonDocument::fromJson(bytes, &parseError);
     if (doc.isNull() || !doc.isObject())
-        return fail(error, QStringLiteral("Файл состояния F3D не читается: неверный формат (%1).")
-                               .arg(parseError.errorString()));
+        return fail(error, errorText, [why = parseError.errorString()] {
+            return QCoreApplication::translate("CameraState",
+                                               "Файл состояния F3D не читается: неверный формат (%1).")
+                .arg(why);
+        });
 
     const QJsonValue cam = doc.object().value(QStringLiteral("camera"));
     if (!cam.isObject())
-        return fail(error, QStringLiteral("В файле состояния нет камеры"));
+        return fail(error, errorText, [] {
+            return QCoreApplication::translate("CameraState", "В файле состояния нет камеры");
+        });
 
     const QJsonObject camera = cam.toObject();
     Vec3 p, f, u;
     if (!readVec3(camera, QStringLiteral("position"), &p) ||
         !readVec3(camera, QStringLiteral("focal_point"), &f) ||
         !readVec3(camera, QStringLiteral("view_up"), &u))
-        return fail(error, QStringLiteral("В файле состояния нет камеры: position, focal_point и "
-                                          "view_up должны быть тремя числами."));
+        return fail(error, errorText, [] {
+            return QCoreApplication::translate("CameraState",
+                                               "В файле состояния нет камеры: position, focal_point и "
+                                               "view_up должны быть тремя числами.");
+        });
 
     if (position) *position = p;
     if (focalPoint) *focalPoint = f;

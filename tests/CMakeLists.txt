@@ -41,6 +41,11 @@ target_compile_definitions(test_config PRIVATE
 ms_add_test(test_f3dlocator)
 ms_add_test(test_renderjob)
 ms_add_test(test_mainwindow)
+ms_add_test(test_language)
+target_compile_definitions(test_language PRIVATE
+    "MS_TS_FILE=\"${CMAKE_SOURCE_DIR}/translations/modelshots_en.ts\""
+    "MS_SRC_DIR=\"${CMAKE_SOURCE_DIR}/src\""
+    "MS_LUPDATE=\"$<TARGET_FILE:Qt6::lupdate>\"")
 ms_add_test(test_real_f3d TIMEOUT 600)
 # test_real_f3d exits with 77 when MODELSHOTS_F3D is not set: ctest shows it as skipped.
 set_tests_properties(test_real_f3d PROPERTIES SKIP_RETURN_CODE 77)

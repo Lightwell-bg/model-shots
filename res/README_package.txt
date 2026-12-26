@@ -17,6 +17,8 @@ Model Shots - программа для Windows: открываете 3D-мод�
    в любом случае" (программа без цифровой подписи).
 5. Перетащите файл модели в окно, выберите папку для картинок и нажмите "Сохранить рендеры".
 
+Язык: меню "Настройки" (в английском интерфейсе "Settings") - "Язык / Language" - "Русский" или
+"English".
 Подсказки внутри программы: меню "Справка" - "Справка" (F1), работает без интернета.
 Руководство пользователя с картинками: файл Model_Shots_User_Guide_RU.docx в этой папке.
 Инструкция по установке в интернете: https://github.com/Lightwell-bg/model-shots/blob/main/docs/INSTALL.md
@@ -39,13 +41,15 @@ Getting started
    folder once and click "Install". Then start ModelShots.exe again.
 4. If Windows shows "Windows protected your PC": click "More info" - "Run anyway" (the program
    is not digitally signed).
-5. Drag a model file into the window, choose an output folder and click "Сохранить рендеры"
-   (Save renders).
+5. Drag a model file into the window, choose an output folder and click "Save renders".
+
+Language: if the program shows Russian, open the menu "Настройки" (third from the left) -
+"Язык / Language" - "English".
 
 Illustrated user guide: the file Model_Shots_User_Guide_EN.docx in this folder.
 Installation guide online: https://github.com/Lightwell-bg/model-shots/blob/main/docs/INSTALL_EN.md
 Project page and new versions: https://github.com/Lightwell-bg/model-shots
-In-app help (Russian, works offline): menu "Справка" - "Справка" (F1).
+In-app help (works offline): menu "Help" - "Help" (F1).
 Developer: centerAI.eu, https://centerai.eu
 
 Licences: LICENSE, THIRD_PARTY_NOTICES.md and the licenses folder.

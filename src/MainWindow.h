@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Language.h"
+#include "LazyText.h"
 #include "RenderJob.h"
 #include "ViewPresets.h"
 
@@ -12,8 +14,12 @@
 #include <array>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <vector>
 
 class QAction;
+class QActionGroup;
+class QHBoxLayout;
 class QCheckBox;
 class QComboBox;
 class QFrame;
@@ -34,6 +40,7 @@ class QVBoxLayout;
 
 namespace ms {
 
+class HelpBadge;
 class HelpDialog;
 
 class MainWindow : public QMainWindow {
@@ -91,18 +98,29 @@ protected:
     void showEvent(QShowEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void changeEvent(QEvent* event) override;
 
 private:
     struct Thumb {
         QLabel* label = nullptr;
         QPixmap source;   // decoded image (reduced), empty for placeholders
         QString path;     // saved PNG, opened on click
+        std::optional<ViewResult> result;  // what the tile shows; empty before a render
     };
 
+    // Language support. `apply` sets translated texts: it runs now and again after every
+    // language switch. Texts that depend on the program state are redone in retranslateUi().
+    void translated(std::function<void()> apply);
+    void retranslateUi();
+    void chooseLanguage(Language language);
+    void checkCurrentLanguageAction();
+    // A "?" badge whose tooltip is the tr() source `help` (marked with QT_TR_NOOP by the caller).
+    HelpBadge* makeBadge(const char* help, QWidget* parent);
+
     void buildUi();
-    // `help` (rich text) adds a "?" badge with that tooltip next to the title.
-    QFrame* makeCard(QWidget* parent, const QString& number, const QString& title,
-                     QVBoxLayout** body, const QString& help = QString());
+    // `title` and `help` are tr() sources; `help` (rich text) adds a "?" badge next to the title.
+    QFrame* makeCard(QWidget* parent, const QString& number, const char* title,
+                     QVBoxLayout** body, const char* help = nullptr);
     void saveUiState();
     void setStatus(const QString& text);
     void setRunning(bool running);
@@ -119,7 +137,11 @@ private:
     void startRender();
     void onJobFinished(RenderJob* job, bool allSaved);
     void refreshF3dVersion();
-    void showVersion(const QString& text);
+    void showVersion(const LazyText& text);
+    void showModelTexts();
+    void showSiblingTexts();
+    void showViewCount();
+    void showLogToggle();
 
     // Menu bar, recent models, sibling colour-file hint.
     void buildMenus();
@@ -138,7 +160,7 @@ private:
     bool resolveFrame(Frame* out, QString* error) const;
     bool deriveFrame(const Vec3& pos, const Vec3& focal, const Vec3& up, Frame* out) const;
     void onSnapToggled();
-    void setFrameStatus(const QString& text, const char* tone);
+    void setFrameStatus(const LazyText& text, const char* tone);
     void clearPreviewFrame();
     void initStateDir();
     void onStateFsChange();
@@ -152,6 +174,7 @@ private:
     void resetThumbs();
     void setThumbPlaceholder(int index, const QString& text, const char* state, const QString& tip);
     void showThumbResult(int index, const ViewResult& r);
+    void showThumbTexts(int index);
     void refreshThumb(int index);
 
     QSettings* m_settings;
@@ -221,6 +244,15 @@ private:
     QMenu* m_recentMenu = nullptr;
     ResetConfirmer m_resetConfirmer;
     QPointer<HelpDialog> m_helpDialog;  // built-in help, at most one window
+
+    // State behind the translated texts.
+    std::vector<std::function<void()>> m_retranslators;
+    LazyText m_modelInfoText;   // second line under the model name
+    LazyText m_modelHintText;   // OBJ material warning
+    LazyText m_frameText;       // front-view status line
+    LazyText m_versionText;     // F3D version line
+    QMenu* m_langMenu = nullptr;
+    QActionGroup* m_langGroup = nullptr;
 
     QPointer<RenderJob> m_job;
     QPointer<QProcess> m_versionProcess;

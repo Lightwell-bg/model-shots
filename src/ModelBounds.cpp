@@ -1,6 +1,7 @@
 #include "ModelBounds.h"
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -31,10 +32,24 @@ struct Accumulator {
     }
 };
 
-const QString kStlBroken = QStringLiteral("Файл STL повреждён или обрезан");
-const QString kObjBroken = QStringLiteral("Файл OBJ повреждён: неверная строка вершины");
-const QString kNonFinite = QStringLiteral("В файле есть недопустимые координаты (NaN или бесконечность)");
-const QString kNoGeometry = QStringLiteral("В файле нет геометрии");
+// Error texts are built on demand: the translator is installed after static initialisation.
+LazyText stlBroken() {
+    return [] { return QCoreApplication::translate("ModelBounds", "Файл STL повреждён или обрезан"); };
+}
+LazyText objBroken() {
+    return [] {
+        return QCoreApplication::translate("ModelBounds", "Файл OBJ повреждён: неверная строка вершины");
+    };
+}
+LazyText nonFinite() {
+    return [] {
+        return QCoreApplication::translate("ModelBounds",
+                                           "В файле есть недопустимые координаты (NaN или бесконечность)");
+    };
+}
+LazyText noGeometry() {
+    return [] { return QCoreApplication::translate("ModelBounds", "В файле нет геометрии"); };
+}
 
 bool isSpace(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
 
@@ -76,24 +91,27 @@ bool isBinaryStl(QFile& f) {
 }
 
 constexpr int kLinesPerCancelCheck = 4096;
-const QString kCancelled = QStringLiteral("Отменено");
+
+LazyText cancelledText() {
+    return [] { return QCoreApplication::translate("ModelBounds", "Отменено"); };
+}
 
 bool isCancelled(const std::atomic_bool* cancel) {
     return cancel && cancel->load(std::memory_order_relaxed);
 }
 
-bool readBinaryStl(QFile& f, Accumulator* acc, QString* error, const std::atomic_bool* cancel) {
+bool readBinaryStl(QFile& f, Accumulator* acc, LazyText* why, const std::atomic_bool* cancel) {
     f.seek(84);
     constexpr qsizetype kTri = 50;
     constexpr qsizetype kChunk = kTri * 1024;  // ~50 KB, below the 64 KB cancel-check bound
     while (!f.atEnd()) {
         if (isCancelled(cancel)) {
-            *error = kCancelled;
+            *why = cancelledText();
             return false;
         }
         const QByteArray buf = f.read(kChunk);
         if (buf.isEmpty() || buf.size() % kTri != 0) {
-            *error = kStlBroken;
+            *why = stlBroken();
             return false;
         }
         for (qsizetype off = 0; off < buf.size(); off += kTri) {
@@ -102,7 +120,7 @@ bool readBinaryStl(QFile& f, Accumulator* acc, QString* error, const std::atomic
                 // Layout: normal(12) + 3 vertices(12 each) + attribute(2); little-endian floats.
                 std::memcpy(c, buf.constData() + off + 12 + v * 12, sizeof(c));
                 if (!acc->add(c[0], c[1], c[2])) {
-                    *error = kNonFinite;
+                    *why = nonFinite();
                     return false;
                 }
             }
@@ -111,12 +129,12 @@ bool readBinaryStl(QFile& f, Accumulator* acc, QString* error, const std::atomic
     return true;
 }
 
-bool readAsciiStl(QFile& f, Accumulator* acc, QString* error, const std::atomic_bool* cancel) {
+bool readAsciiStl(QFile& f, Accumulator* acc, LazyText* why, const std::atomic_bool* cancel) {
     f.seek(0);
     int lineNo = 0;
     while (!f.atEnd()) {
         if (++lineNo % kLinesPerCancelCheck == 0 && isCancelled(cancel)) {
-            *error = kCancelled;
+            *why = cancelledText();
             return false;
         }
         const QByteArray line = f.readLine();
@@ -124,22 +142,22 @@ bool readAsciiStl(QFile& f, Accumulator* acc, QString* error, const std::atomic_
         if (t.isEmpty() || t[0].compare("vertex", Qt::CaseInsensitive) != 0) continue;
         double v[3];
         if (!parseThree(t, 1, v)) {
-            *error = kStlBroken;
+            *why = stlBroken();
             return false;
         }
         if (!acc->add(v[0], v[1], v[2])) {
-            *error = kNonFinite;
+            *why = nonFinite();
             return false;
         }
     }
     return true;
 }
 
-bool readObj(QFile& f, Accumulator* acc, QString* error, const std::atomic_bool* cancel) {
+bool readObj(QFile& f, Accumulator* acc, LazyText* why, const std::atomic_bool* cancel) {
     int lineNo = 0;
     while (!f.atEnd()) {
         if (++lineNo % kLinesPerCancelCheck == 0 && isCancelled(cancel)) {
-            *error = kCancelled;
+            *why = cancelledText();
             return false;
         }
         const QByteArray line = f.readLine();
@@ -151,11 +169,11 @@ bool readObj(QFile& f, Accumulator* acc, QString* error, const std::atomic_bool*
         const QList<QByteArray> t = tokens(line.mid(s));
         double v[3];
         if (!parseThree(t, 1, v)) {
-            *error = kObjBroken;
+            *why = objBroken();
             return false;
         }
         if (!acc->add(v[0], v[1], v[2])) {
-            *error = kNonFinite;
+            *why = nonFinite();
             return false;
         }
     }
@@ -169,41 +187,40 @@ bool readModelBounds(const QString& path, Bounds* out, QString* error) {
 }
 
 bool readModelBounds(const QString& path, Bounds* out, QString* error,
-                     const std::atomic_bool* cancel) {
-    QString dummy;
-    if (!error) error = &dummy;
+                     const std::atomic_bool* cancel, LazyText* errorText) {
+    const auto fail = [error, errorText](const LazyText& why) {
+        if (error) *error = why ? why() : QString();
+        if (errorText) *errorText = why;
+        return false;
+    };
 
     const QString suffix = QFileInfo(path).suffix().toLower();
-    if (suffix != QStringLiteral("stl") && suffix != QStringLiteral("obj")) {
-        *error = QStringLiteral("Поддерживаются только STL и OBJ");
-        return false;
-    }
+    if (suffix != QStringLiteral("stl") && suffix != QStringLiteral("obj"))
+        return fail([] { return QCoreApplication::translate("ModelBounds", "Поддерживаются только STL и OBJ"); });
     QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) {
-        *error = QStringLiteral("Не удалось открыть файл: %1").arg(f.errorString());
-        return false;
-    }
+    if (!f.open(QIODevice::ReadOnly))
+        return fail([why = f.errorString()] {
+            return QCoreApplication::translate("ModelBounds", "Не удалось открыть файл: %1").arg(why);
+        });
 
     Accumulator acc;
     bool ok = false;
+    LazyText why;
     if (suffix == QStringLiteral("obj")) {
-        ok = readObj(f, &acc, error, cancel);
+        ok = readObj(f, &acc, &why, cancel);
     } else if (isBinaryStl(f)) {
-        ok = readBinaryStl(f, &acc, error, cancel);
+        ok = readBinaryStl(f, &acc, &why, cancel);
     } else {
         f.seek(0);
         const QByteArray head = f.read(512).trimmed();
         if (head.startsWith("solid")) {
-            ok = readAsciiStl(f, &acc, error, cancel);
+            ok = readAsciiStl(f, &acc, &why, cancel);
         } else {
-            *error = kStlBroken;
+            why = stlBroken();
         }
     }
-    if (!ok) return false;
-    if (!acc.any) {
-        *error = kNoGeometry;
-        return false;
-    }
+    if (!ok) return fail(why);
+    if (!acc.any) return fail(noGeometry());
     if (out) *out = acc.b;
     return true;
 }

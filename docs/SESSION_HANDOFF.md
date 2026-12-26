@@ -12,6 +12,12 @@ Git: repo `main`; public GitHub repo Lightwell-bg/model-shots (see Project rules
 ## Not verified
 - Windows 10; a human pressing Ctrl+Shift+S and rotating with the mouse; clicking a thumbnail; clean machine without VC++ runtime; real FBX/STEP files; slicer 3MF files that use only `<basematerials>`; the ZIP-failure cleanup path in package.ps1 (code-reviewed only).
 
+## Release v1.1.0 (published 2026-12-26 with the user's OK; ZIP and MSI attached)
+- English interface with live switching ("Настройки" → "Язык / Language"), English built-in help, guides and screenshots RU/EN.- One final review done, all 8 findings fixed: a damaged catalog keeps the previous language; file, material and F3D text is shown as plain text; test timers scoped; Windows error code captured at once and re-translatable; Cyrillic TEMP in tests; catalog checked against lupdate output of src/; "&" in the sibling button; "Восстановить" in the English help.
+- Checked on Windows 11: clean build, ctest 11/11 with real F3D (none skipped), also 11/11 with a Cyrillic TEMP folder; MSI upgrade 1.0.2 → 1.1.0 (one entry, edited config.ini kept, files equal to the ZIP by hash, Russian with existing settings, English with ui/language=en), uninstall clean.
+- Files: dist\ModelShots-1.1.0-win64.zip (116517108 bytes, SHA256 BAAF65ECEEA9D1DEDDC8FA4132658CFD7BA3E660110566D0BC0AC33AD4D48961), .msi (78355884 bytes, SHA256 D2BCDB529F05A326DABE143BE685019D79FE24FDDC4CB1997C509B3B1F514509).
+- Not verified: Windows 10. make_msi prints ICE61 (same-version upgrade is allowed by the installer).
+
 ## Release v1.0.2 (published 2026-12-26 with the user's OK; ZIP and MSI attached)
 - 1.0.2: Word user guides RU/EN (`tools/make_user_guide.py`), bundled into the ZIP; per-user MSI (`installer/`, `bin/make_msi.ps1`, WiX 3.14.1). Files: dist\ModelShots-1.0.2-win64.zip and .msi.
 - Checked on Windows 11: ctest 10/10 with real F3D; final MSI installed, files equal to the ZIP by hash, started, uninstalled cleanly; upgrade/repair/downgrade tested on 1.0.1/1.0.9 test builds. One Codex review, findings resolved; choosing a portable ZIP folder as the MSI target is only warned about in the docs.
